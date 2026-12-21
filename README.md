@@ -143,6 +143,22 @@ npm run preview    # preview do build
 npm run typecheck  # apenas checagem de tipos
 ```
 
+## Deploy (Vercel ou Render)
+
+O app usa `BrowserRouter`, então o host precisa de rewrite `/* -> /index.html` (já configurado em `vercel.json` e `render.yaml`).
+
+**Variáveis de ambiente no host:**
+
+```env
+VITE_SUPABASE_URL=https://mmjkbjiqzqrwavvmdbjk.supabase.co
+VITE_SUPABASE_ANON_KEY=sb_publishable_...   # publishable/anon key (é pública)
+```
+
+- **Vercel:** importe o repositório `3301-ia/gestao-multi-tenant` (framework Vite, build `npm run build`, output `dist`). O `vercel.json` cuida do rewrite.
+- **Render:** crie um *Static Site* (ou use o Blueprint `render.yaml`) com build `npm install && npm run build`, publish `dist` e rewrite `/* -> /index.html`.
+
+**Depois do deploy:** em Supabase → **Authentication → URL Configuration**, defina **Site URL** com a URL publicada e adicione-a em **Redirect URLs**. Sem isso, links de confirmação de e-mail redirecionam para o lugar errado.
+
 ## Próximos passos
 
 - [ ] Conectar as operações reais de cada módulo (hoje o esqueleto já lê/escreve no Supabase).
