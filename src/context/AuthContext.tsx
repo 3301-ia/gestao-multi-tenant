@@ -1,0 +1,184 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
+import type { Session, User } from '@supabase/supabase-js'
+import { supabase, isSupabaseConfigured } from '../lib/supabase'
+import type { Company, Membership, Profile, Role } from '../lib/types'
+
+interface AuthContextValue {
+  session: Session | null
+  user: User | null
+  profile: Profile | null
+  memberships: Membership[]
+  company: Company | null
+  role: Role | null
+  loading: boolean
+  configured: boolean
+  signIn: (email: string, password: string) => Promise<{ error: string | null }>
+  signUp: (
+    email: string,
+    password: string,
+    fullName: string,
+  ) => Promise<{ error: string | null; needsConfirmation?: boolean }>
+  signOut: () => Promise<void>
+  selectCompany: (companyId: string) => void
+  refresh: () => Promise<void>
+}
+
+const AuthContext = createContext<AuthContextValue | undefined>(undefined)
+
+function translateAuthError(message: string): string {
+  const map: Record<string, string> = {
+    'Invalid login credentials': 'E-mail ou senha inválidos.',
+    'Email not confirmed': 'Confirme seu e-mail antes de entrar.',
+    'User already registered': 'Este e-mail já está cadastrado.',
+    'Password should be at least 6 characters': 'A senha deve ter pelo menos 6 caracteres.',
+  }
+  return map[message] ?? message
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null)
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [memberships, setMemberships] = useState<Membership[]>([])
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  const loadUserData = useCallback(async (userId: string) => {
+    setLoading(true)
+    try {
+      const [{ data: prof }, { data: mems }] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+        supabase
+          .from('company_members')
+          .select('company_id, user_id, role, company:companies(id, name, slug, created_at)')
+          .eq('user_id', userId),
+      ])
+
+      setProfile((prof as Profile | null) ?? null)
+
+      const list = ((mems as unknown as Membership[] | null) ?? []).map((m) => ({
+        ...m,
+        company: Array.isArray(m.company) ? (m.company[0] ?? null) : m.company,
+      }))
+      setMemberships(list)
+      setSelectedCompanyId((prev) => {
+        if (prev && list.some((m) => m.company_id === prev)) return prev
+        return list[0]?.company_id ?? null
+      })
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setLoading(false)
+      return
+    }
+
+    let active = true
+
+    void supabase.auth.getSession().then(async ({ data }) => {
+      if (!active) return
+      setSession(data.session)
+      if (data.session?.user) {
+        await loadUserData(data.session.user.id)
+      }
+      if (active) setLoading(false)
+    })
+
+    const { data: subscription } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      setSession(newSession)
+      if (newSession?.user) {
+        // fora do callback para evitar deadlock em chamadas ao Supabase
+        setTimeout(() => {
+          void loadUserData(newSession.user.id)
+        }, 0)
+      } else {
+        setProfile(null)
+        setMemberships([])
+        setSelectedCompanyId(null)
+      }
+    })
+
+    return () => {
+      active = false
+      subscription.subscription.unsubscribe()
+    }
+  }, [loadUserData])
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    return { error: error ? translateAuthError(error.message) : null }
+  }, [])
+
+  const signUp = useCallback(async (email: string, password: string, fullName: string) => {
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { full_name: fullName } },
+    })
+    if (error) return { error: translateAuthError(error.message) }
+    return { error: null, needsConfirmation: !data.session }
+  }, [])
+
+  const signOut = useCallback(async () => {
+    await supabase.auth.signOut()
+  }, [])
+
+  const selectCompany = useCallback((companyId: string) => {
+    setSelectedCompanyId(companyId)
+  }, [])
+
+  const refresh = useCallback(async () => {
+    const { data } = await supabase.auth.getSession()
+    if (data.session?.user) {
+      await loadUserData(data.session.user.id)
+    }
+  }, [loadUserData])
+
+  const value = useMemo<AuthContextValue>(() => {
+    const current = memberships.find((m) => m.company_id === selectedCompanyId) ?? null
+    return {
+      session,
+      user: session?.user ?? null,
+      profile,
+      memberships,
+      company: current?.company ?? null,
+      role: current?.role ?? null,
+      loading,
+      configured: isSupabaseConfigured,
+      signIn,
+      signUp,
+      signOut,
+      selectCompany,
+      refresh,
+    }
+  }, [
+    session,
+    profile,
+    memberships,
+    selectedCompanyId,
+    loading,
+    signIn,
+    signUp,
+    signOut,
+    selectCompany,
+    refresh,
+  ])
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext)
+  if (!ctx) throw new Error('useAuth deve ser usado dentro de <AuthProvider>')
+  return ctx
+}

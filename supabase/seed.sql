@@ -1,0 +1,46 @@
+-- ============================================================================
+-- seed.sql (opcional) — dados de demonstração da empresa "Caldeira Gourmet"
+-- Execute no SQL Editor do Supabase DEPOIS das migrations.
+--
+-- Para enxergar os dados (RLS), vincule seu usuário como admin da empresa demo:
+--   insert into public.company_members (company_id, user_id, role)
+--   select '11111111-1111-1111-1111-111111111111', id, 'admin'
+--   from auth.users where email = 'seu@email.com'
+--   on conflict (company_id, user_id) do update set role = 'admin';
+-- ============================================================================
+
+insert into public.companies (id, name, slug)
+values ('11111111-1111-1111-1111-111111111111', 'Caldeira Gourmet (Demo)', 'caldeira-demo')
+on conflict (slug) do nothing;
+
+insert into public.stock_items (company_id, name, unit, category, min_stock, current_stock)
+values
+  ('11111111-1111-1111-1111-111111111111', 'Filé mignon', 'KG', 'Carnes', 10, 24.5),
+  ('11111111-1111-1111-1111-111111111111', 'Arroz arbóreo', 'KG', 'Secos', 5, 12),
+  ('11111111-1111-1111-1111-111111111111', 'Queijo parmesão', 'KG', 'Laticínios', 3, 2.1),
+  ('11111111-1111-1111-1111-111111111111', 'Pão brioche', 'UN', 'Panificação', 20, 60),
+  ('11111111-1111-1111-1111-111111111111', 'Batata rústica', 'KG', 'Congelados', 8, 15)
+on conflict (company_id, name) do nothing;
+
+insert into public.checklist_templates (company_id, name, module, items)
+values (
+  '11111111-1111-1111-1111-111111111111',
+  'Abertura de cozinha',
+  'cozinha',
+  '[{"label":"Conferir temperatura das câmaras frias"},{"label":"Ligar equipamentos e conferir gás"},{"label":"Higienizar bancadas"},{"label":"Conferir estoque de mise en place"}]'::jsonb
+)
+on conflict do nothing;
+
+insert into public.lanchonete_products (company_id, name, category, price)
+values
+  ('11111111-1111-1111-1111-111111111111', 'X-Burger artesanal', 'Lanches', 32.90),
+  ('11111111-1111-1111-1111-111111111111', 'Batata frita', 'Porções', 18.50),
+  ('11111111-1111-1111-1111-111111111111', 'Refrigerante lata', 'Bebidas', 7.00),
+  ('11111111-1111-1111-1111-111111111111', 'Milkshake', 'Bebidas', 21.00)
+on conflict do nothing;
+
+insert into public.caldeira_production (company_id, dish, quantity, station, status, priority)
+values
+  ('11111111-1111-1111-1111-111111111111', 'Risoto de filé mignon', 4, 'Caldeira', 'pendente', 1),
+  ('11111111-1111-1111-1111-111111111111', 'Pão brioche na chapa', 8, 'Parrilla', 'em_producao', 0)
+on conflict do nothing;
