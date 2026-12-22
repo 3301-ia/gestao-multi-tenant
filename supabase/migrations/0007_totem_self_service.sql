@@ -1,22 +1,14 @@
 -- ============================================================================
--- 0007_totem_self_service.sql
--- Módulo Totem de Autoatendimento + cruzamento automático ponta a ponta.
--- Rode DEPOIS de 0006_strype_payments.sql. Idempotente.
+-- 0007 — Totem de autoatendimento (SaaS standalone)
+-- Rode DEPOIS de 0006_conglomerado_integration.sql. Idempotente.
 --
--- Fluxo disparado por strype_transactions.status -> 'approved':
---   Strype -> Financeiro  (ledger/split/saldo: já feito em 0006)
---   Strype -> Estoque     (baixa + stock_movements + alerta de estoque mínimo)
---   Strype -> Operação    (lanchonete / caldeira / pdv / expedição, status Pago)
---   Operação -> Retirada  (senha na fila do totem, "Pronto" libera retirada)
---   Tudo -> Dashboard     (KPIs via get_dashboard_stats, Realtime)
+-- O Totem vive no SaaS (vitrine, fila operacional, retirada). A cobrança é
+-- criada pela Edge Function `totem-checkout`, que chama o Servidor do
+-- Conglomerado; o pedido é materializado quando o webhook
+-- `strype.payment.approved` chega em `conglomerado-webhook`, que invoca as
+-- RPCs totem_on_payment_approved / totem_on_payment_refunded.
 -- ============================================================================
 
--- ---------------------------------------------------------------------------
--- 1. TOTEM: catálogo, pedidos e senha de retirada
--- ---------------------------------------------------------------------------
-
--- Catálogo do totem: itens vêm do catálogo da empresa (pdv_items/lanchonete_products),
--- mas podem ser publicados aqui com adicionais, observações e vínculo de estoque.
 create table if not exists public.totem_catalog (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references public.companies (id) on delete cascade,
@@ -42,7 +34,7 @@ create index if not exists totem_catalog_company_idx on public.totem_catalog (co
 create table if not exists public.totem_orders (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references public.companies (id) on delete cascade,
-  transaction_id uuid unique references public.strype_transactions (id) on delete set null,
+  transaction_id uuid unique,
   checkout_token uuid,
   code text not null,
   pickup_code text not null,
@@ -223,142 +215,6 @@ $$;
 -- Cria a cobrança Strype do pedido do totem a partir do carrinho.
 -- Valida preços no servidor (não confia no cliente) e grava os itens no metadata
 -- da transação — é esse metadata que a cadeia automática consome ao aprovar.
-create or replace function public.totem_create_order(
-  p_slug text,
-  p_items jsonb,
-  p_fulfillment text default 'retirada',
-  p_customer_name text default null,
-  p_customer_cep text default null,
-  p_shipping_address text default null,
-  p_notes text default null,
-  p_idempotency_key text default null
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_company public.companies%rowtype;
-  v_account public.strype_accounts%rowtype;
-  v_tx public.strype_transactions%rowtype;
-  v_item jsonb;
-  v_catalog public.totem_catalog%rowtype;
-  v_snapshot jsonb := '[]'::jsonb;
-  v_addon jsonb;
-  v_unit numeric(12, 2);
-  v_total numeric(12, 2) := 0;
-  v_fee numeric(14, 2);
-  v_code text;
-  v_pix text;
-  v_key text;
-  v_fulfillment text := case when p_fulfillment = 'entrega' then 'entrega' else 'retirada' end;
-begin
-  select * into v_company from public.companies where slug = lower(trim(p_slug));
-  if not found then
-    raise exception 'Totem não encontrado';
-  end if;
-
-  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
-    raise exception 'Carrinho vazio';
-  end if;
-
-  v_key := nullif(trim(coalesce(p_idempotency_key, '')), '');
-  if v_key is null then
-    v_key := gen_random_uuid()::text;
-  end if;
-  v_key := 'totem-' || v_key;
-
-  select * into v_tx from public.strype_transactions
-   where company_id = v_company.id and idempotency_key = v_key;
-  if found then
-    return public.strype_transaction_json(v_tx);
-  end if;
-
-  select * into v_account from public.strype_accounts where company_id = v_company.id;
-  if not found then
-    insert into public.strype_accounts (company_id) values (v_company.id)
-    returning * into v_account;
-  end if;
-  if v_account.status <> 'active' then
-    raise exception 'Conta Strype suspensa';
-  end if;
-
-  -- recalcula cada item pelo preço cadastrado (anti-tampering)
-  for v_item in select value from jsonb_array_elements(p_items) loop
-    select * into v_catalog
-      from public.totem_catalog
-     where id = (v_item->>'id')::uuid
-       and company_id = v_company.id
-       and active = true;
-    if not found then
-      raise exception 'Item do catálogo inválido ou inativo';
-    end if;
-
-    v_unit := coalesce(v_catalog.price, 0);
-    for v_addon in select value from jsonb_array_elements(coalesce(v_item->'addons', '[]'::jsonb)) loop
-      v_unit := v_unit + coalesce((v_addon->>'price')::numeric, 0);
-    end loop;
-
-    v_snapshot := v_snapshot || jsonb_build_object(
-      'id', v_catalog.id,
-      'name', v_catalog.name,
-      'category', v_catalog.category,
-      'quantity', coalesce((v_item->>'quantity')::numeric, 1),
-      'unit_price', v_unit,
-      'addons', coalesce(v_item->'addons', '[]'::jsonb),
-      'note', nullif(trim(coalesce(v_item->>'note', '')), ''),
-      'stock_item_ids', to_jsonb(v_catalog.stock_item_ids)
-    );
-    v_total := v_total + v_unit * coalesce((v_item->>'quantity')::numeric, 1);
-  end loop;
-
-  if v_total <= 0 then
-    raise exception 'Valor do pedido inválido';
-  end if;
-  v_total := round(v_total, 2);
-  v_fee := round(v_total * v_account.platform_fee_percent / 100, 2);
-
-  v_code := 'STX-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8));
-  v_pix := public.strype_pix_payload(
-    coalesce(nullif(v_account.pix_key, ''), 'strype+' || left(v_company.id::text, 8) || '@sandbox.strype'),
-    v_company.name,
-    'SAO PAULO',
-    v_total,
-    replace(v_code, '-', '')
-  );
-
-  begin
-    insert into public.strype_transactions (
-      company_id, account_id, code, status, method, amount, platform_fee_percent,
-      fee_amount, net_amount, description, customer_name, customer_cep,
-      shipping_address, idempotency_key, pix_code, pix_expires_at, provider,
-      metadata
-    ) values (
-      v_company.id, v_account.id, v_code, 'created', 'pix', v_total,
-      v_account.platform_fee_percent, v_fee, v_total - v_fee,
-      'Pedido Totem · ' || v_company.name,
-      nullif(trim(coalesce(p_customer_name, '')), ''),
-      nullif(public.logistics_normalize_cep(p_customer_cep), ''),
-      nullif(trim(coalesce(p_shipping_address, '')), ''),
-      v_key, v_pix, now() + interval '30 minutes', v_account.provider,
-      jsonb_build_object(
-        'source', 'totem',
-        'fulfillment', v_fulfillment,
-        'notes', nullif(trim(coalesce(p_notes, '')), ''),
-        'items', v_snapshot
-      )
-    )
-    returning * into v_tx;
-  exception when unique_violation then
-    select * into v_tx from public.strype_transactions
-     where company_id = v_company.id and idempotency_key = v_key;
-  end;
-
-  return public.strype_transaction_json(v_tx);
-end;
-$$;
-
 -- Status público do pedido do totem (usado pelo quiosque para mostrar a senha).
 create or replace function public.totem_get_order(p_token uuid)
 returns jsonb
@@ -483,33 +339,108 @@ begin
          updated_at = now()
    where id = p_item_id;
 
-  if v_item.current_stock - p_quantity <= v_item.min_stock then
-    perform public.strype_emit_event(
-      p_company_id,
-      'stock.below_minimum',
-      'stock_item',
-      p_item_id,
-      jsonb_build_object(
-        'item', v_item.name,
-        'current_stock', v_item.current_stock - p_quantity,
-        'min_stock', v_item.min_stock,
-        'reference_type', p_reference_type,
-        'reference_id', p_reference_id
-      )
-    );
-  end if;
 end;
 $$;
 
 -- Trigger central: dispara na aprovação da cobrança Strype.
-create or replace function public.totem_on_strype_approved()
-returns trigger
+-- Precifica o carrinho no servidor (anti-tampering) e devolve o snapshot usado
+-- na cobrança do conglomerado. Chamada pela Edge Function totem-checkout.
+create or replace function public.totem_prepare_order(
+  p_slug text,
+  p_items jsonb,
+  p_fulfillment text default 'retirada',
+  p_customer_name text default null,
+  p_customer_cep text default null,
+  p_shipping_address text default null,
+  p_notes text default null
+)
+returns jsonb
 language plpgsql
 security definer
 set search_path = public
 as $$
 declare
-  v_source text;
+  v_company public.companies%rowtype;
+  v_item jsonb;
+  v_addon jsonb;
+  v_catalog public.totem_catalog%rowtype;
+  v_snapshot jsonb := '[]'::jsonb;
+  v_unit numeric(12, 2);
+  v_total numeric(12, 2) := 0;
+  v_fulfillment text := case when p_fulfillment = 'entrega' then 'entrega' else 'retirada' end;
+begin
+  select * into v_company from public.companies where slug = lower(trim(p_slug));
+  if not found then
+    raise exception 'Totem não encontrado';
+  end if;
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
+    raise exception 'Carrinho vazio';
+  end if;
+
+  for v_item in select value from jsonb_array_elements(p_items) loop
+    select * into v_catalog
+      from public.totem_catalog
+     where id = (v_item->>'id')::uuid
+       and company_id = v_company.id
+       and active = true;
+    if not found then
+      raise exception 'Item do catálogo inválido ou inativo';
+    end if;
+
+    v_unit := coalesce(v_catalog.price, 0);
+    for v_addon in select value from jsonb_array_elements(coalesce(v_item->'addons', '[]'::jsonb)) loop
+      v_unit := v_unit + coalesce((v_addon->>'price')::numeric, 0);
+    end loop;
+
+    v_snapshot := v_snapshot || jsonb_build_object(
+      'id', v_catalog.id,
+      'name', v_catalog.name,
+      'category', v_catalog.category,
+      'quantity', coalesce((v_item->>'quantity')::numeric, 1),
+      'unit_price', v_unit,
+      'addons', coalesce(v_item->'addons', '[]'::jsonb),
+      'note', nullif(trim(coalesce(v_item->>'note', '')), ''),
+      'stock_item_ids', to_jsonb(v_catalog.stock_item_ids)
+    );
+    v_total := v_total + v_unit * coalesce((v_item->>'quantity')::numeric, 1);
+  end loop;
+
+  if v_total <= 0 then
+    raise exception 'Valor do pedido inválido';
+  end if;
+
+  return jsonb_build_object(
+    'company_id', v_company.id,
+    'company_name', v_company.name,
+    'total', round(v_total, 2),
+    'items', v_snapshot,
+    'fulfillment', v_fulfillment,
+    'customer_name', nullif(trim(coalesce(p_customer_name, '')), ''),
+    'customer_cep', nullif(public.logistics_normalize_cep(p_customer_cep), ''),
+    'shipping_address', nullif(trim(coalesce(p_shipping_address, '')), ''),
+    'notes', nullif(trim(coalesce(p_notes, '')), '')
+  );
+end;
+$$;
+
+-- Materializa o pedido do totem quando o conglomerado confirma o pagamento
+-- (webhook strype.payment.approved). Port do antigo gatilho em strype_transactions.
+create or replace function public.totem_on_payment_approved(
+  p_company_id uuid,
+  p_transaction_id uuid,
+  p_checkout_token uuid,
+  p_code text,
+  p_customer_name text,
+  p_customer_cep text,
+  p_amount numeric,
+  p_metadata jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
   v_company public.companies%rowtype;
   v_order public.totem_orders%rowtype;
   v_item jsonb;
@@ -517,148 +448,149 @@ declare
   v_op_code text;
   v_pdv_id uuid;
   v_lanch_id uuid;
-  v_line_total numeric(12, 2);
   v_operation text;
 begin
-  -- Só pedidos originados do totem; outras cobranças já são tratadas em 0006.
-  v_source := new.metadata ->> 'source';
-  if v_source is distinct from 'totem' then
-    return new;
+  select * into v_company from public.companies where id = p_company_id;
+  if not found then
+    raise exception 'Empresa não encontrada';
   end if;
 
-  if new.status = 'approved' and old.status is distinct from 'approved' then
-    select * into v_company from public.companies where id = new.company_id;
+  v_op_code := 'TOT-' || upper(substr(replace(coalesce(p_code, p_transaction_id::text), '-', ''), 1, 10));
+  insert into public.totem_orders (
+    company_id, transaction_id, checkout_token, code, pickup_code, status,
+    fulfillment, customer_name, customer_cep, items, subtotal, total,
+    notes, operation, paid_at
+  ) values (
+    p_company_id, p_transaction_id, p_checkout_token, v_op_code,
+    public.totem_generate_pickup_code(p_company_id), 'pago',
+    coalesce(p_metadata ->> 'fulfillment', 'retirada'),
+    p_customer_name, p_customer_cep,
+    coalesce(p_metadata -> 'items', '[]'::jsonb), p_amount, p_amount,
+    nullif(p_metadata ->> 'notes', ''),
+    case v_company.segment when 'alimentacao' then 'lanchonete' else 'pdv' end,
+    now()
+  )
+  on conflict (transaction_id) do update
+    set status = 'pago', paid_at = coalesce(public.totem_orders.paid_at, now())
+  returning * into v_order;
 
-    v_op_code := 'TOT-' || upper(substr(replace(new.code, '-', ''), 1, 10));
-    insert into public.totem_orders (
-      company_id, transaction_id, checkout_token, code, pickup_code, status,
-      fulfillment, customer_name, customer_cep, items, subtotal, total,
-      notes, operation, paid_at
-    ) values (
-      new.company_id, new.id, new.checkout_token, v_op_code,
-      public.totem_generate_pickup_code(new.company_id), 'pago',
-      coalesce(new.metadata ->> 'fulfillment', 'retirada'),
-      new.customer_name, new.customer_cep,
-      coalesce(new.metadata -> 'items', '[]'::jsonb), new.amount, new.amount,
-      nullif(new.metadata ->> 'notes', ''),
-      case v_company.segment when 'alimentacao' then 'lanchonete' else 'pdv' end,
-      now()
-    )
-    on conflict (transaction_id) do update
-      set status = 'pago', paid_at = coalesce(public.totem_orders.paid_at, now())
-    returning * into v_order;
-
-    -- Estoque: baixa de cada item/insumo vinculado no catálogo
-    for v_item in select value from jsonb_array_elements(coalesce(new.metadata -> 'items', '[]'::jsonb)) loop
-      for v_sid in select value from jsonb_array_elements_text(coalesce(v_item -> 'stock_item_ids', '[]'::jsonb)) loop
-        perform public.totem_deduct_stock(
-          new.company_id, v_sid::uuid,
-          coalesce((v_item ->> 'quantity')::numeric, 1),
-          'totem_order', v_order.id,
-          'Venda Totem ' || v_order.code || ' · ' || coalesce(v_item ->> 'name', 'item')
-        );
-      end loop;
+  -- Estoque: baixa de cada item/insumo vinculado no catálogo
+  for v_item in select value from jsonb_array_elements(coalesce(p_metadata -> 'items', '[]'::jsonb)) loop
+    for v_sid in select value from jsonb_array_elements_text(coalesce(v_item -> 'stock_item_ids', '[]'::jsonb)) loop
+      perform public.totem_deduct_stock(
+        p_company_id, v_sid::uuid,
+        coalesce((v_item ->> 'quantity')::numeric, 1),
+        'totem_order', v_order.id,
+        'Venda Totem ' || v_order.code || ' · ' || coalesce(v_item ->> 'name', 'item')
+      );
     end loop;
+  end loop;
 
-    -- Fila operacional por segmento
-    v_operation := v_order.operation;
-    if v_operation = 'lanchonete' then
-      insert into public.lanchonete_orders (company_id, code, status, customer_name, total)
-      values (new.company_id, v_order.code, 'em_preparo', v_order.customer_name, v_order.total)
-      on conflict (company_id, code) do nothing
-      returning id into v_lanch_id;
+  -- Fila operacional por segmento
+  v_operation := v_order.operation;
+  if v_operation = 'lanchonete' then
+    insert into public.lanchonete_orders (company_id, code, status, customer_name, total)
+    values (p_company_id, v_order.code, 'em_preparo', v_order.customer_name, v_order.total)
+    on conflict (company_id, code) do nothing
+    returning id into v_lanch_id;
 
+    if v_lanch_id is not null then
       for v_item in select value from jsonb_array_elements(v_order.items) loop
         insert into public.lanchonete_order_items (
           company_id, order_id, product_name, quantity, unit_price, notes
         ) values (
-          new.company_id, v_lanch_id, coalesce(v_item ->> 'name', 'Item'),
+          p_company_id, v_lanch_id, coalesce(v_item ->> 'name', 'Item'),
           coalesce((v_item ->> 'quantity')::numeric, 1),
           coalesce((v_item ->> 'unit_price')::numeric, 0),
           v_item ->> 'note'
         );
       end loop;
-
       update public.totem_orders set operation_ref_id = v_lanch_id, operation = 'lanchonete'
        where id = v_order.id;
-    else
-      insert into public.pdv_orders (company_id, code, status, customer_name, total)
-      values (new.company_id, v_order.code, 'em_preparo', v_order.customer_name, v_order.total)
-      on conflict (company_id, code) do nothing
-      returning id into v_pdv_id;
+    end if;
+  else
+    insert into public.pdv_orders (company_id, code, status, customer_name, total)
+    values (p_company_id, v_order.code, 'em_preparo', v_order.customer_name, v_order.total)
+    on conflict (company_id, code) do nothing
+    returning id into v_pdv_id;
 
+    if v_pdv_id is not null then
       for v_item in select value from jsonb_array_elements(v_order.items) loop
         insert into public.pdv_order_items (
           company_id, order_id, item_name, quantity, unit_price, notes
         ) values (
-          new.company_id, v_pdv_id, coalesce(v_item ->> 'name', 'Item'),
+          p_company_id, v_pdv_id, coalesce(v_item ->> 'name', 'Item'),
           coalesce((v_item ->> 'quantity')::numeric, 1),
           coalesce((v_item ->> 'unit_price')::numeric, 0),
           v_item ->> 'note'
         );
       end loop;
-
       update public.totem_orders set operation_ref_id = v_pdv_id, operation = 'pdv'
        where id = v_order.id;
     end if;
-
-    if v_order.fulfillment = 'entrega' then
-      -- expedição já criada pela RPC 0006 (strype_on_transaction_status)
-      update public.totem_orders set operation = 'expedicao' where id = v_order.id;
-    end if;
-
-    perform public.strype_emit_event(
-      new.company_id, 'totem.order.paid', 'totem_order', v_order.id,
-      jsonb_build_object(
-        'order_code', v_order.code,
-        'pickup_code', v_order.pickup_code,
-        'total', v_order.total,
-        'operation', v_operation,
-        'fulfillment', v_order.fulfillment
-      )
-    );
-    perform public.strype_emit_event(
-      new.company_id, 'totem.order.operational', 'totem_order', v_order.id,
-      jsonb_build_object('status', 'em_preparo', 'operation', v_operation)
-    );
-  elsif new.status = 'refunded' and old.status is distinct from 'refunded' then
-    update public.totem_orders set status = 'cancelado', updated_at = now()
-     where transaction_id = new.id;
-
-    select * into v_order from public.totem_orders where transaction_id = new.id;
-    if found then
-      if v_order.operation = 'lanchonete' then
-        update public.lanchonete_orders set status = 'cancelado'
-         where id = v_order.operation_ref_id;
-      elsif v_order.operation = 'pdv' then
-        update public.pdv_orders set status = 'cancelado'
-         where id = v_order.operation_ref_id;
-      end if;
-      for v_item in select value from jsonb_array_elements(v_order.items) loop
-        for v_sid in select value from jsonb_array_elements_text(coalesce(v_item -> 'stock_item_ids', '[]'::jsonb)) loop
-          insert into public.stock_movements (
-            company_id, item_id, type, quantity, reason, reference_type, reference_id
-          ) values (
-            new.company_id, v_sid::uuid, 'entrada',
-            coalesce((v_item ->> 'quantity')::numeric, 1),
-            'Estorno Totem ' || v_order.code, 'totem_refund', v_order.id
-          );
-          update public.stock_items
-             set current_stock = current_stock + coalesce((v_item ->> 'quantity')::numeric, 1),
-                 updated_at = now()
-           where id = v_sid::uuid and company_id = new.company_id;
-        end loop;
-      end loop;
-    end if;
   end if;
-  return new;
+
+  if v_order.fulfillment = 'entrega' then
+    update public.totem_orders set operation = 'expedicao' where id = v_order.id;
+  end if;
+
+  select * into v_order from public.totem_orders where id = v_order.id;
+  return jsonb_build_object(
+    'id', v_order.id, 'code', v_order.code, 'pickup_code', v_order.pickup_code,
+    'status', v_order.status, 'operation', v_order.operation,
+    'fulfillment', v_order.fulfillment, 'total', v_order.total
+  );
 end;
 $$;
 
-drop trigger if exists totem_transactions_approved on public.strype_transactions;
-create trigger totem_transactions_approved
-  after update of status on public.strype_transactions
-  for each row execute function public.totem_on_strype_approved();
+-- Cancela o pedido e devolve o estoque quando o conglomerado estorna o pagamento
+-- (webhook strype.payment.refunded).
+create or replace function public.totem_on_payment_refunded(
+  p_company_id uuid,
+  p_transaction_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_order public.totem_orders%rowtype;
+  v_item jsonb;
+  v_sid text;
+begin
+  update public.totem_orders set status = 'cancelado', updated_at = now()
+   where company_id = p_company_id and transaction_id = p_transaction_id
+  returning * into v_order;
+  if not found then
+    return jsonb_build_object('cancelled', false);
+  end if;
+
+  if v_order.operation = 'lanchonete' and v_order.operation_ref_id is not null then
+    update public.lanchonete_orders set status = 'cancelado' where id = v_order.operation_ref_id;
+  elsif v_order.operation = 'pdv' and v_order.operation_ref_id is not null then
+    update public.pdv_orders set status = 'cancelado' where id = v_order.operation_ref_id;
+  end if;
+
+  for v_item in select value from jsonb_array_elements(v_order.items) loop
+    for v_sid in select value from jsonb_array_elements_text(coalesce(v_item -> 'stock_item_ids', '[]'::jsonb)) loop
+      insert into public.stock_movements (
+        company_id, item_id, type, quantity, reason, reference_type, reference_id
+      ) values (
+        p_company_id, v_sid::uuid, 'entrada',
+        coalesce((v_item ->> 'quantity')::numeric, 1),
+        'Estorno Totem ' || v_order.code, 'totem_refund', v_order.id
+      );
+      update public.stock_items
+         set current_stock = current_stock + coalesce((v_item ->> 'quantity')::numeric, 1),
+             updated_at = now()
+       where id = v_sid::uuid and company_id = p_company_id;
+    end loop;
+  end loop;
+
+  return jsonb_build_object('cancelled', true, 'id', v_order.id, 'code', v_order.code);
+end;
+$$;
 
 -- ---------------------------------------------------------------------------
 -- 4. OPERAÇÃO -> RETIRADA / ENTREGA
@@ -717,16 +649,6 @@ begin
     update public.shipments set status = 'em_rota', updated_at = now()
      where transaction_id = v_order.transaction_id and status = 'pago';
   end if;
-
-  perform public.strype_emit_event(
-    v_order.company_id, 'totem.order.status', 'totem_order', v_order.id,
-    jsonb_build_object(
-      'status', v_order.status,
-      'pickup_code', v_order.pickup_code,
-      'order_code', v_order.code,
-      'operation', v_order.operation
-    )
-  );
 
   return jsonb_build_object(
     'id', v_order.id,
@@ -805,25 +727,19 @@ begin
   return v_base || jsonb_build_object(
     -- faturamento aprovado no dia (Strype)
     'today_revenue', coalesce((
-      select sum(amount) from public.strype_transactions
+      select sum(amount) from public.payments
        where company_id = p_company_id and status = 'approved'
          and paid_at >= current_date
     ), 0),
     'today_sales', (
-      select count(*) from public.strype_transactions
+      select count(*) from public.payments
        where company_id = p_company_id and status = 'approved'
          and paid_at >= current_date
     ),
     'avg_ticket', coalesce((
-      select avg(amount) from public.strype_transactions
+      select avg(amount) from public.payments
        where company_id = p_company_id and status = 'approved'
          and paid_at >= current_date
-    ), 0),
-    'strype_available', coalesce((
-      select available_balance from public.strype_accounts where company_id = p_company_id
-    ), 0),
-    'strype_pending', coalesce((
-      select pending_balance from public.strype_accounts where company_id = p_company_id
     ), 0),
     'totem_open', (
       select count(*) from public.totem_orders
@@ -853,7 +769,7 @@ declare
   v_table text;
   v_tables text[] := array[
     'totem_catalog', 'totem_orders', 'totem_settings',
-    'strype_checkout_status', 'strype_transactions', 'strype_accounts',
+    'payments',
     'lanchonete_orders', 'pdv_orders', 'caldeira_production',
     'stock_items', 'stock_movements'
   ];
@@ -883,12 +799,17 @@ end $$;
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.totem_catalog, public.totem_orders, public.totem_settings to authenticated;
 grant execute on function public.totem_get_store(text) to anon, authenticated;
-grant execute on function public.totem_create_order(text, jsonb, text, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.totem_get_order(uuid) to anon, authenticated;
 grant execute on function public.totem_advance_order(uuid, text) to authenticated;
 grant execute on function public.list_totem_orders(uuid, int) to authenticated;
 grant execute on function public.totem_generate_pickup_code(uuid) to authenticated;
 grant execute on function public.totem_deduct_stock(uuid, uuid, numeric, text, uuid, text) to authenticated;
+revoke all on function public.totem_prepare_order(text, jsonb, text, text, text, text, text) from public, anon, authenticated;
+revoke all on function public.totem_on_payment_approved(uuid, uuid, uuid, text, text, text, numeric, jsonb) from public, anon, authenticated;
+revoke all on function public.totem_on_payment_refunded(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.totem_prepare_order(text, jsonb, text, text, text, text, text) to service_role;
+grant execute on function public.totem_on_payment_approved(uuid, uuid, uuid, text, text, text, numeric, jsonb) to service_role;
+grant execute on function public.totem_on_payment_refunded(uuid, uuid) to service_role;
 
 -- Backfill: catálogo inicial vazio por empresa é criado sob demanda via admin;
 -- settings do totem existem para todas as empresas (garante vitrine consistente).

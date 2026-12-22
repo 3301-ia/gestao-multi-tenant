@@ -365,6 +365,7 @@ export interface StrypeAccount {
   company_id: string
   available_balance: number
   pending_balance: number
+  supplier_payable_balance?: number
   platform_fee_percent: number
   settlement_days: number
   status: 'active' | 'suspended'

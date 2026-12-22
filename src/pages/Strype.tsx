@@ -291,11 +291,14 @@ export function StrypePage() {
     setBusy(true)
     setError(null)
     try {
-      const result = await confirmCharge({
-        transaction_id: tx.id,
-        outcome,
-        simulate: outcome === 'approved' ? 'approve' : 'decline',
-      })
+      const result = await confirmCharge(
+        {
+          transaction_id: tx.id,
+          outcome,
+          simulate: outcome === 'approved' ? 'approve' : 'decline',
+        },
+        company?.id,
+      )
       if (lastCharge?.id === tx.id) setLastCharge(result.transaction)
       flash(
         outcome === 'approved'
@@ -316,7 +319,8 @@ export function StrypePage() {
     setBusy(true)
     setError(null)
     try {
-      await refundTransaction(tx.id, reason || null)
+      if (!company) return
+      await refundTransaction(company.id, tx.id, reason || null)
       flash(`Cobrança ${tx.code} estornada. Lançamentos reversos registrados no ledger.`)
       await load()
     } catch (err) {
@@ -402,7 +406,8 @@ export function StrypePage() {
     if (!window.confirm(`Remover o webhook ${hook.url}?`)) return
     setBusy(true)
     try {
-      await deleteWebhook(hook.id)
+      if (!company) return
+      await deleteWebhook(company.id, hook.id)
       flash('Webhook removido.')
       await load()
     } catch (err) {
@@ -415,7 +420,8 @@ export function StrypePage() {
   async function handleRetryEvent(ev: StrypeEventLog) {
     setBusy(true)
     try {
-      await retryEvent(ev.id)
+      if (!company) return
+      await retryEvent(company.id, ev.id)
       flash(`Evento ${ev.event_type} reenviado (tentativa registrada).`)
       await load()
     } catch (err) {

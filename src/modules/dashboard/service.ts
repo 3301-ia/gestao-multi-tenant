@@ -1,6 +1,7 @@
 import { supabase } from '../../lib/supabase'
 import type { InventoryForecast } from '../../lib/types'
 import { measureRpc } from '../../lib/telemetry'
+import { getAccount } from '../strype/service'
 
 export interface DashboardStats {
   stock_items: number
@@ -26,13 +27,25 @@ export interface DashboardStats {
 }
 
 export async function getDashboardStats(companyId: string): Promise<DashboardStats> {
-  return measureRpc('get_dashboard_stats', async () => {
+  const stats = await measureRpc('get_dashboard_stats', async () => {
     const { data, error } = await supabase.rpc('get_dashboard_stats', {
       p_company_id: companyId,
     })
     if (error) throw error
     return data as DashboardStats
   })
+  // Saldos Strype vêm do Servidor do Conglomerado (o SaaS não guarda a conta)
+  try {
+    const account = await getAccount(companyId)
+    if (account) {
+      stats.strype_available = account.available_balance
+      stats.strype_pending = account.pending_balance
+      stats.supplier_payable = account.supplier_payable_balance
+    }
+  } catch {
+    // dashboard segue com os KPIs locais se o conglomerado estiver indisponível
+  }
+  return stats
 }
 
 export async function getDashboardForecast(companyId: string): Promise<InventoryForecast> {

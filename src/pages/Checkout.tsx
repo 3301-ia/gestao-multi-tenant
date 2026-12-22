@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
-import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import { errorMessage, formatCurrency, formatDateTime } from '../lib/format'
 import { hexToRgbString, isHexColor } from '../lib/branding'
 import { buildPixQrSvg, normalizePixPayload } from '../lib/pix'
@@ -97,34 +96,6 @@ export function CheckoutPage() {
   useEffect(() => {
     void load()
   }, [load])
-
-  // Realtime: status público da cobrança (tabela sem dados sensíveis)
-  useEffect(() => {
-    if (!token || !isSupabaseConfigured) return
-    const channel = supabase
-      .channel(`strype-checkout:${token}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'strype_checkout_status',
-          filter: `token=eq.${token}`,
-        },
-        (payload) => {
-          const nextStatus = (payload.new as { status?: string } | null)?.status
-          if (!nextStatus) return
-          setInfo((prev) => (prev ? { ...prev, status: nextStatus as StrypeCheckoutInfo['status'] } : prev))
-          if (nextStatus === 'approved' || nextStatus === 'failed' || nextStatus === 'refunded') {
-            void load(true)
-          }
-        },
-      )
-      .subscribe()
-    return () => {
-      void supabase.removeChannel(channel)
-    }
-  }, [token, load])
 
   // Fallback de sincronização enquanto aguarda pagamento
   useEffect(() => {

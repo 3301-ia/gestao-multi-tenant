@@ -7,6 +7,7 @@ import type {
   TotemStore,
 } from '../../lib/types'
 import { confirmCharge, createCharge, getCheckout } from '../strype/service'
+import { invokeSaasFunction } from '../../lib/conglomerado/client'
 
 /** Identifica o quiosque a partir do slug da empresa (público, sem sessão). */
 export async function getStore(slug: string): Promise<TotemStore> {
@@ -40,20 +41,19 @@ function orderKey(): string {
  * os itens no metadata da transação — o gatilho faz o resto automaticamente.
  */
 export async function createTotemOrder(input: CreateTotemOrderInput): Promise<StrypeCheckoutInfo> {
-  const { data, error } = await supabase.rpc('totem_create_order', {
-    p_slug: input.slug,
-    p_items: input.items,
-    p_fulfillment: input.fulfillment ?? 'retirada',
-    p_customer_name: input.customer_name ?? null,
-    p_customer_cep: input.customer_cep ?? null,
-    p_shipping_address: input.shipping_address ?? null,
-    p_notes: input.notes ?? null,
-    p_idempotency_key: input.idempotency_key ?? orderKey(),
+  // A Edge Function precifica o carrinho no SaaS e cria a cobrança no
+  // Servidor do Conglomerado (a chave secreta nunca sai do servidor).
+  const tx = await invokeSaasFunction<{ checkout_token: string }>('totem-checkout', {
+    slug: input.slug,
+    items: input.items,
+    fulfillment: input.fulfillment ?? 'retirada',
+    customer_name: input.customer_name ?? null,
+    customer_cep: input.customer_cep ?? null,
+    shipping_address: input.shipping_address ?? null,
+    notes: input.notes ?? null,
+    idempotency_key: input.idempotency_key ?? orderKey(),
   })
-  if (error) throw error
-  if (!data) throw new Error('Não foi possível criar o pedido')
-  // A RPC devolve o JSON da transação; convertemos para o formato de checkout
-  const tx = data as { checkout_token: string }
+  if (!tx?.checkout_token) throw new Error('Não foi possível criar o pedido')
   const checkout = await getCheckout(tx.checkout_token)
   if (!checkout) throw new Error('Não foi possível abrir o checkout do pedido')
   return checkout

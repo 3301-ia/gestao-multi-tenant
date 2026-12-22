@@ -453,12 +453,9 @@
   // A autenticação é validada dentro de cada função (JWT do usuário ou
   // checkout_token público), por isso verify_jwt fica desativado no gateway.
   "functions": {
-    "strype-create-charge": { "verify_jwt": false },
-    "strype-confirm-charge": { "verify_jwt": false },
-    "strype-refund": { "verify_jwt": false },
-    "strype-request-payout": { "verify_jwt": false },
-    "sourcing-search": { "verify_jwt": false },
-    "sourcing-sync-prices": { "verify_jwt": false }
+    "totem-checkout": { "verify_jwt": false },
+    "conglomerado-webhook": { "verify_jwt": false },
+    "conglomerado-provision": { "verify_jwt": true }
   },
 
   "edge_runtime": {

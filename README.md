@@ -23,19 +23,13 @@ Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / S
 │   │   ├── 0003_segments_modules.sql  # segmentos, módulos por empresa e PDV/Serviços
 │   │   ├── 0004_branding_storage.sql  # identidade visual + bucket de mídia no Storage
 │   │   ├── 0005_autonomy.sql          # realtime, criptografia, previsão, telemetria e índices
-│   │   ├── 0006_strype_payments.sql   # Strype: contas, ledger imutável, split, repasses, eventos e logística
-│   │   ├── 0007_totem_self_service.sql # Totem + cruzamento Strype→Estoque→Operação→Retirada→Dashboard
-│   │   └── 0008_sourcing_dropshipping.sql # Sourcing + dropshipping + split triplo + logística
+│   │   ├── 0006_conglomerado_integration.sql # integração por empresa, espelho de pagamentos/expedições, zonas de entrega
+│   │   └── 0007_totem_self_service.sql # Totem standalone (pedido materializado por webhook)
 │   ├── functions/
 │   │   ├── ai-insights/               # Edge Function opcional de narrativa via LLM
-│   │   ├── _shared/strype/            # Orchestrator + Adapters (StrypeSandboxAdapter) + tipos
-│   │   ├── strype-create-charge/      # Endpoint proprietário: cria cobrança / prepara checkout
-│   │   ├── strype-confirm-charge/     # Endpoint proprietário: aprova ou recusa cobrança
-│   │   ├── strype-refund/             # Endpoint proprietário: estorno com ledger reverso
-│   │   ├── strype-request-payout/     # Endpoint proprietário: solicita repasse/saque
-│   │   ├── _shared/sourcing/          # Orchestrator + MercadoLivreAdapter/Sandbox + tipos
-│   │   ├── sourcing-search/           # Endpoint proprietário: busca ofertas ranqueadas por margem
-│   │   └── sourcing-sync-prices/      # Endpoint proprietário: revalida preços e pausa/alerta itens
+│   │   ├── conglomerado-provision/    # provisiona tenant/chaves no Servidor do Conglomerado
+│   │   ├── conglomerado-webhook/      # recebe webhooks assinados (pagamentos, logística, dropship)
+│   │   └── totem-checkout/            # checkout público do Totem (precifica no SaaS e cobra via conglomerado)
 │   └── seed.sql              # dados de demonstração (opcional)
 ├── src/
 │   ├── lib/                  # supabase client, tipos, RBAC, formatação
@@ -59,9 +53,8 @@ Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / S
    - `supabase/migrations/0003_segments_modules.sql`
    - `supabase/migrations/0004_branding_storage.sql`
    - `supabase/migrations/0005_autonomy.sql`
-   - `supabase/migrations/0006_strype_payments.sql`
+   - `supabase/migrations/0006_conglomerado_integration.sql`
    - `supabase/migrations/0007_totem_self_service.sql`
-   - `supabase/migrations/0008_sourcing_dropshipping.sql`
    - (opcional) `supabase/seed.sql`
 3. Em **Project Settings → API**, copie a **Project URL** e a **anon public key**.
 
@@ -76,6 +69,19 @@ Preencha:
 ```env
 VITE_SUPABASE_URL=https://seu-projeto.supabase.co
 VITE_SUPABASE_ANON_KEY=sua-chave-anon-publica
+VITE_CONGLOMERADO_API_URL=https://conglomerado-api.onrender.com
+```
+
+O SaaS **não contém** a regra de negócio da Strype, do Sourcing/Dropshipping nem do Hub de Logística: ele consome o **Servidor do Conglomerado** (repositório `conglomerado-server`) via client/SDK em `src/lib/conglomerado/`.
+
+Segredos das Edge Functions (Supabase → Edge Functions → Secrets):
+
+```bash
+supabase secrets set CONGLOMERADO_API_URL=https://conglomerado-api.onrender.com
+supabase secrets set CONGLOMERADO_PLATFORM_KEY=<chave de plataforma do conglomerado>
+supabase functions deploy conglomerado-provision
+supabase functions deploy conglomerado-webhook --no-verify-jwt
+supabase functions deploy totem-checkout --no-verify-jwt
 ```
 
 ### 3. Instalar e rodar
@@ -302,68 +308,26 @@ VITE_SUPABASE_ANON_KEY=sb_publishable_...   # publishable/anon key (é pública)
 - [ ] Configurar headers de cache no painel do Render (ou usar Vercel/Netlify/Cloudflare Pages, que leem `public/_headers`).
 
 
-## Strype — motor de pagamentos e liquidação
+## Arquitetura em dois serviços
 
-Motor proprietário de pagamentos integrado ao módulo de Logística, 100% multi-tenant (`company_id` + RLS). O detalhamento técnico está em [`docs/STRYPE.md`](docs/STRYPE.md).
+| Camada | Repositório | Responsabilidade |
+|---|---|---|
+| **SaaS Operacional + Totem** | `gestao-multi-tenant` (este) | Interface white-label, gestão operacional (estoque local, requisições, checklists, módulos por segmento), PDV/Lanchonete, fila do Totem e cadastro do catálogo. Consome a API central via client/SDK (`VITE_CONGLOMERADO_API_URL`). |
+| **Servidor do Conglomerado** | `conglomerado-server` | Núcleo proprietário do ecossistema: **Strype** (contas, ledger imutável, transações, splits, repasses), **Sourcing/Dropshipping** e **Hub de Logística**, com Postgres dedicado. |
 
-### Núcleo financeiro (`0006_strype_payments.sql`)
+### O que mudou neste repositório
 
-| Tabela | Papel |
-|---|---|
-| `strype_accounts` | Conta financeira interna de cada empresa (`available_balance`, `pending_balance`, `platform_fee_percent`, `settlement_days`, `pix_key`, `provider`). Criada automaticamente por trigger ao cadastrar a empresa. |
-| `strype_ledger` | Livro-razão **imutável** de dupla entrada (`credit`/`debit`). Triggers bloqueiam `UPDATE`, `DELETE` e `TRUNCATE`; toda mudança de saldo gera lançamento auditável com `balance_after`. |
-| `strype_transactions` | Ciclo completo `created → processing → approved \| failed \| refunded`, métodos `pix`, `card` (tokenizado) e `payment_link`, com `idempotency_key` única por empresa. |
-| `strype_splits` | Split automático: valor bruto, taxa da plataforma (`platform_amount`) e valor líquido da empresa (`company_amount`). |
-| `strype_payouts` | Fila de solicitação de saque/repasse com reserva de saldo no ledger e idempotência. |
-| `strype_webhooks` / `strype_event_logs` | Motor de eventos internos (`strype.payment.approved`, `strype.payout.completed`, `logistics.order.dispatched`, …) com registro de tentativas. |
-| `strype_checkout_status` | Espelho público e mínimo do status da cobrança para o Realtime do checkout (sem dados sensíveis). |
-| `delivery_zones` / `shipments` | Logística integrada: taxa por faixa de CEP e expedições criadas automaticamente na aprovação. |
+- **Removidos**: `0006_strype_payments.sql`, `0008_sourcing_dropshipping.sql`, Edge Functions `strype-*`/`sourcing-*` e `_shared/strype|sourcing` — todo esse núcleo agora vive em `conglomerado-server`.
+- **`src/lib/conglomerado/client.ts`**: client/SDK da API central. Chamadas autenticadas usam a chave publicável (`pk_`) do tenant + JWT do Supabase; o servidor valida sessão e papel (`has_company_role`).
+- **`src/modules/strype/service.ts`**: virou fachada fina sobre o client — as telas continuam iguais.
+- **`0006_conglomerado_integration.sql`**: tabela `company_integrations` (tenant + `pk_`; `sk_`/`webhook_secret` só legíveis pelo service_role), espelho `payments`, `delivery_zones` e espelho `shipments`.
+- **`conglomerado-provision`**: cria o tenant no conglomerado (via chave de plataforma), registra o webhook do SaaS e guarda as chaves.
+- **`conglomerado-webhook`**: valida HMAC-SHA256, atualiza `payments` e materializa pedidos do Totem (`totem_on_payment_approved` / `totem_on_payment_refunded`).
 
-### Edge Functions (Orchestrator + Adapters)
+### Totem de autoatendimento
 
-```bash
-supabase functions deploy strype-create-charge --no-verify-jwt
-supabase functions deploy strype-confirm-charge --no-verify-jwt
-supabase functions deploy strype-refund --no-verify-jwt
-supabase functions deploy strype-request-payout --no-verify-jwt
-# opcional: STRYPE_PROVIDER=sandbox (padrão)
-```
+O quiosque público (`#/totem/:company_slug`) continua no SaaS: vitrine, catálogo multi-segmento, carrinho e acompanhamento da senha. A cobrança é criada pela Edge Function `totem-checkout`, que precifica o carrinho no servidor (`totem_prepare_order`, anti-tampering) e chama a API do conglomerado com a chave `sk_`. Quando o webhook `strype.payment.approved` chega, o pedido é materializado com baixa de estoque, fila da cozinha/PDV e senha de retirada. O detalhamento está em [`docs/TOTEM.md`](docs/TOTEM.md).
 
-- `strype-create-charge`: cria cobrança Pix/Cartão/Link (ou prepara o link no checkout público) com idempotência.
-- `strype-confirm-charge`: aprova/recusa via adapter e aplica split + ledger + expedição + eventos.
-- `strype-refund`: estorna cobrança aprovada (ledger reverso, split `reversed`, expedição cancelada).
-- `strype-request-payout`: reserva o saldo no ledger e executa o repasse no adapter.
+### Radar de Ofertas e Dropshipping
 
-**Arquitetura de Adapters** (`supabase/functions/_shared/strype/adapters.ts`): o `StrypeOrchestrator` só conversa com a interface `StrypeAdapter`. O `StrypeSandboxAdapter` é o padrão e simula aprovações/recusas instantâneas (Pix, Cartão e repasses). Para plugar um liquidante real, implemente `StrypeAdapter`, registre em `ADAPTERS` e ajuste `strype_accounts.provider` — o núcleo, as RPCs e o frontend não mudam. Sem as Edge Functions publicadas, o frontend usa um fallback RPC com o mesmo comportamento sandbox.
-
-### Checkout white-label e Painel Financeiro
-
-- **Checkout** (`/checkout/:token`, público): herda logo, cores dinâmicas e brilho da empresa vendedora; oferece QR Code Pix (com copia e cola gerado localmente e payload BR Code com CRC16), cartão tokenizado no cliente e confirmação em tempo real via Supabase Realtime (`strype_checkout_status`) com polling de segurança.
-- **Painel Financeiro** (`/strype`): saldo disponível e a receber, resumo de taxas, cobranças com ações de aprovar/recusar/estornar, extrato do livro-razão, fila de repasses, eventos com tentativas, webhooks e configuração da conta (taxa, prazo D+N, chave Pix).
-
-### Gatilho automático para Logística
-
-Quando uma transação muda para `approved`, um trigger cria a expedição em `shipments` com status **Pago**, resolve a zona de entrega pelo CEP (`delivery_zones`) e aplica a taxa correspondente. A tela **Expedição** (`/logistica`) avança o fluxo **Pago → Em Separação → Em Rota → Entregue**, dispara `logistics.order.dispatched` ao despachar e `logistics.order.delivered` na entrega. Estornos cancelam automaticamente a expedição vinculada.
-
-
-## Totem de autoatendimento
-
-Quiosque público full-screen (`#/totem/:company_slug`) com identidade visual dinâmica da empresa, catálogo multi-segmento com adicionais/observações, carrinho lateral e pagamento Strype (Pix QR + cartão sandbox). Ao aprovar, exibe a senha de retirada e reinicia sozinho. O detalhamento técnico está em [`docs/TOTEM.md`](docs/TOTEM.md).
-
-O cruzamento é 100% automático via trigger `totem_on_strype_approved` (0007): um pedido pago na Strype gera ledger/split/saldo (0006), baixa insumos do estoque com auditoria e alerta de mínimo, envia a ordem para a fila operacional do segmento (Cozinha/Lanchonete/Caldeira, Agenda/Serviços ou Expedição) como **Pago → Em Preparo**, e atualiza todos os KPIs do dashboard em tempo real via Realtime. O operador marca **Pronto** na **Fila do Totem** (`#/totem-fila`), o que libera a retirada ou o entregador na Logística. Estornos cancelam a ordem e devolvem o estoque.
-
-
-## Busca de Ofertas e Dropshipping
-
-Módulo de sourcing integrado à Strype, ao Totem/Catálogo e à Logística, 100% multi-tenant (`company_id` + RLS). Detalhes técnicos em [`docs/SOURCING.md`](docs/SOURCING.md).
-
-- **`0008_sourcing_dropshipping.sql`**: tabelas `suppliers` e `sourcing_offers` (origem, SKU/ID externo, custo, frete, reputação, link, última varredura); expansão do catálogo (`totem_catalog`, exposto também pela view `products`) com `fulfillment_type`, `supplier_id`, `supplier_external_id`, `cost_price`, `markup_percent`, `auto_sync_price`; tabela `dropship_orders` (transação Strype, expedição, fornecedor, custo travado, dados de entrega, status e rastreio); bucket `supplier_payable` no ledger e coluna `supplier_payable_balance` na conta Strype.
-- **Edge Functions**: `sourcing-search` (MercadoLivreAdapter com credenciais via Secret `MERCADOLIVRE_ACCESS_TOKEN` e fallback automático para `SandboxSourcingAdapter`) e `sourcing-sync-prices` (revalida custo/disponibilidade; repreça itens com `auto_sync_price` ou alerta/pausa quando a margem comprime).
-- **Split triplo automático**: ao aprovar uma transação com itens `dropshipping`, o gatilho `dropship_transactions_status` reserva o custo do fornecedor (`supplier_payable`), credita o lucro líquido à empresa (`company_pending`, liberado em D+N para `available`) e mantém a taxa da plataforma — sem dar baixa no estoque físico local. Cria `dropship_orders` e garante a expedição em `shipments` com a taxa da zona do CEP.
-- **Frontend**: **Radar de Ofertas** (`#/sourcing`) com busca, filtros (frete grátis, preço máximo, ordenação por margem/preço/reputação/custo), simulador de lucro em tempo real e botão **Importar para o Catálogo (1-Clique)** (publica no Totem e no Checkout Strype); **Pedidos Dropshipping** (`#/dropshipping`) com fila operacional, margem consolidada, rastreio e pagamento do fornecedor; a **Expedição** (`#/logistica`) exibe os pedidos dropshipping com acesso rápido à oferta e campo de rastreio.
-
-```bash
-supabase functions deploy sourcing-search --no-verify-jwt
-supabase functions deploy sourcing-sync-prices --no-verify-jwt
-# opcional: supabase secrets set MERCADOLIVRE_ACCESS_TOKEN=... SOURCING_PROVIDER=mercadolivre
-```
+O motor de busca de ofertas, cálculo de margem e ordens de fornecedor vive no `conglomerado-server` (Fase 2). As telas `#/sourcing` e `#/dropshipping` consomem a API central; o catálogo local (`totem_catalog`) referencia a oferta e guarda os dados de fulfillment.
