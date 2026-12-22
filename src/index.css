@@ -3275,3 +3275,572 @@ textarea.input {
     flex-wrap: wrap;
   }
 }
+
+/* ==========================================================================
+   Rodada de UX — hierarquia de botões, alinhamento, drawer mobile e totem
+   ========================================================================== */
+
+/* Botões: 4 níveis com altura fixa (40px desktop / 44px touch) */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 15px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.btn.small {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+.btn svg {
+  flex: none;
+}
+.btn:focus-visible,
+.chip:focus-visible,
+.tab:focus-visible,
+.menu-toggle:focus-visible,
+.sidebar-close:focus-visible,
+.totem-btn:focus-visible,
+.totem-chip:focus-visible,
+.totem-cat:focus-visible,
+.totem-product:focus-visible {
+  outline: 2px solid rgba(var(--brand-primary-rgb), 0.75);
+  outline-offset: 2px;
+}
+.btn:disabled {
+  opacity: 0.5;
+  box-shadow: none;
+  filter: none;
+  transform: none;
+}
+
+/* Primary sem sheen/mancha: gradiente vertical limpo e legível em qualquer tema */
+.btn.primary {
+  overflow: visible;
+  isolation: auto;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--brand-primary) 88%, #fff) 0%,
+    var(--brand-primary) 100%
+  );
+  border-color: color-mix(in srgb, var(--brand-primary) 84%, #000);
+  color: var(--brand-on-primary, #fffaf4);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.22) inset,
+    0 8px 18px -12px rgba(var(--brand-primary-rgb), 0.75);
+}
+.btn.primary::after {
+  display: none;
+  animation: none;
+  content: none;
+}
+.btn.primary:hover:not(:disabled) {
+  background: linear-gradient(
+    180deg,
+    var(--brand-primary) 0%,
+    color-mix(in srgb, var(--brand-primary) 88%, #000) 100%
+  );
+  filter: none;
+  transform: translateY(-1px);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.18) inset,
+    0 12px 24px -12px rgba(var(--brand-primary-rgb), 0.85);
+}
+.btn.primary:active:not(:disabled) {
+  transform: translateY(0);
+}
+.checkout-page .btn.primary {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--co-primary, #b45309) 88%, #fff) 0%,
+    var(--co-primary, #b45309) 100%
+  );
+  color: var(--co-on-primary, #fff);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.22) inset,
+    0 12px 24px -14px rgba(var(--co-primary-rgb, 180, 83, 9), 0.8);
+}
+.btn.primary:disabled,
+.checkout-page .btn.primary:disabled {
+  background: color-mix(in srgb, var(--brand-primary) 55%, #d9d2c6);
+  border-color: transparent;
+}
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.btn.danger {
+  color: #a33022;
+  border-color: rgba(192, 57, 43, 0.32);
+  background: rgba(192, 57, 43, 0.06);
+}
+
+/* Cabeçalhos e barras de ação alinhadas à direita */
+.page-head {
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.page-head > div:first-child {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+.page-head h1 {
+  overflow-wrap: break-word;
+}
+.page-head-actions,
+.page-head .page-actions,
+.page-head .strype-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: none;
+}
+.page-head-actions .badge,
+.strype-row-actions .badge {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  white-space: nowrap;
+  word-break: keep-all;
+  flex: none;
+}
+.content {
+  margin-inline: auto;
+}
+.card {
+  min-width: 0;
+}
+
+/* Topbar: seletor de empresa sem truncar errado e status sem quebra */
+.topbar {
+  gap: 14px;
+}
+.company-box {
+  min-width: 0;
+  flex: 1 1 auto;
+  max-width: 420px;
+}
+.company-box select,
+.company-box .input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.company-name-box {
+  min-width: 0;
+}
+.company-name-box strong,
+.company-name-box span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-box {
+  flex: none;
+  gap: 8px;
+}
+.live-pill {
+  white-space: nowrap;
+  word-break: keep-all;
+  flex: none;
+}
+.live-pill .live-text {
+  white-space: nowrap;
+}
+
+/* Sidebar mobile em drawer (não espreme o conteúdo) */
+@media (max-width: 860px) {
+  body.menu-open {
+    overflow: hidden;
+  }
+  .sidebar {
+    width: min(300px, 86vw);
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+  }
+  .sidebar-backdrop.open {
+    backdrop-filter: blur(2px);
+  }
+  .nav-link {
+    min-height: 44px;
+  }
+  .sidebar-close {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* Fila do Totem: cards uniformes e ações em grade */
+.totem-queue {
+  align-items: stretch;
+}
+.totem-queue-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-width: 0;
+}
+.totem-queue-head {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.totem-queue-head > div {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.totem-pickup {
+  line-height: 1;
+}
+.totem-queue-items {
+  flex: 1;
+  min-width: 0;
+}
+.totem-queue-items li span {
+  overflow-wrap: anywhere;
+}
+.totem-queue-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.totem-queue-actions .btn {
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.15;
+}
+.totem-queue-actions .btn:only-child,
+.totem-queue-actions > span:only-child {
+  grid-column: 1 / -1;
+}
+.totem-queue-actions > span {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.totem-fila-actions {
+  flex-wrap: nowrap;
+}
+.totem-fila-status {
+  white-space: nowrap;
+  word-break: keep-all;
+  flex: none;
+}
+.totem-config {
+  padding: 18px;
+}
+.totem-config-grid {
+  gap: 12px;
+}
+.totem-config > .btn {
+  justify-self: start;
+}
+
+/* Abas SaaS: rolagem horizontal limpa no mobile */
+.tabs,
+.strype-tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0;
+}
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+.tab {
+  flex: none;
+  min-height: 40px;
+  padding: 10px 14px;
+}
+
+/* Totem: botão principal limpo, contraste e escala de balcão */
+.totem-btn.primary {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--co-primary, #b45309) 90%, #fff) 0%,
+    var(--co-primary, #b45309) 100%
+  );
+  color: var(--co-on-primary, #fff);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 16px 30px -16px rgba(var(--co-primary-rgb, 180, 83, 9), 0.7);
+}
+.totem-btn.primary:hover:not(:disabled) {
+  filter: brightness(1.03);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--co-primary, #b45309) 92%, #fff) 0%,
+    color-mix(in srgb, var(--co-primary, #b45309) 92%, #000) 100%
+  );
+}
+.totem-hero-logo,
+.totem-big-icon,
+.totem-success-check {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--co-primary, #b45309) 88%, #fff) 0%,
+    var(--co-primary, #b45309) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 24px 48px -22px rgba(var(--co-primary-rgb, 180, 83, 9), 0.7);
+}
+.totem-eyebrow {
+  color: color-mix(in srgb, var(--co-primary, #b45309) 76%, #14110d);
+}
+.totem-welcome-sub {
+  color: #2a241c;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.totem-hint {
+  color: #5f5547;
+  font-weight: 500;
+}
+.totem-welcome-inner {
+  gap: 16px;
+}
+.totem-ticket {
+  background: color-mix(in srgb, var(--co-primary, #b45309) 8%, #fff);
+  border-color: color-mix(in srgb, var(--co-primary, #b45309) 38%, #fff);
+}
+.totem-ticket strong {
+  color: color-mix(in srgb, var(--co-primary, #b45309) 82%, #14110d);
+  font-variant-numeric: tabular-nums;
+}
+.totem-ticket span,
+.totem-ticket small {
+  color: #5f5547;
+}
+
+@media (min-width: 900px) and (orientation: portrait) {
+  .totem-welcome {
+    padding: 72px 56px;
+  }
+  .totem-welcome-inner {
+    max-width: 940px;
+    gap: 22px;
+  }
+  .totem-hero-logo {
+    width: 236px;
+    height: 236px;
+    border-radius: 60px;
+    font-size: 104px;
+    margin-bottom: 16px;
+  }
+  .totem-eyebrow {
+    font-size: 22px;
+    letter-spacing: 0.2em;
+  }
+  .totem-welcome-inner h1 {
+    font-size: clamp(84px, 10vw, 132px);
+    line-height: 1.02;
+  }
+  .totem-welcome-sub {
+    font-size: 34px;
+    max-width: 820px;
+    margin-bottom: 20px;
+    line-height: 1.35;
+  }
+  .totem-start {
+    font-size: 36px;
+    min-height: 116px;
+    padding: 28px 92px;
+    border-radius: 32px;
+  }
+  .totem-hint {
+    font-size: 20px;
+    margin-top: 12px;
+  }
+  .totem-success {
+    padding: 56px 48px;
+  }
+  .totem-success-card {
+    max-width: 940px;
+    padding: 84px 64px;
+    gap: 20px;
+    border-radius: 44px;
+  }
+  .totem-success-check {
+    width: 148px;
+    height: 148px;
+    font-size: 76px;
+  }
+  .totem-success-card h1 {
+    font-size: 66px;
+  }
+  .totem-success-card > p.muted {
+    font-size: 28px;
+  }
+  .totem-ticket {
+    min-width: 580px;
+    padding: 40px 64px;
+    border-radius: 32px;
+    margin: 24px 0;
+  }
+  .totem-ticket span {
+    font-size: 22px;
+  }
+  .totem-ticket strong {
+    font-size: 164px;
+    letter-spacing: 0.06em;
+  }
+  .totem-ticket small {
+    font-size: 22px;
+  }
+  .totem-success-hint {
+    font-size: 24px;
+    line-height: 1.45;
+  }
+  .totem-success-card .totem-btn.ghost {
+    font-size: 26px;
+    min-height: 84px;
+    padding: 20px 52px;
+    border-radius: 24px;
+  }
+}
+
+/* Mobile 390px: topbar em 2 linhas limpas, ações sem corte e toque confortável */
+@media (max-width: 860px) {
+  .page-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .page-head-actions,
+  .page-head .page-actions,
+  .page-head .strype-row-actions {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  .page-head h1 {
+    font-size: 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    height: 60px;
+    min-height: 60px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+  .company-box {
+    flex: 1 1 auto;
+    max-width: none;
+  }
+  .company-box select {
+    height: 40px;
+    padding: 0 30px 0 10px;
+    font-size: 13px;
+  }
+  .user-box {
+    gap: 4px;
+  }
+  .user-box .btn.ghost {
+    height: 40px;
+    padding: 0 8px;
+  }
+  .content {
+    padding: 18px 14px 44px;
+  }
+  .page-head {
+    margin-bottom: 16px;
+  }
+  .page-head > div:first-child {
+    flex: none;
+  }
+  .totem-fila-actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .totem-fila-actions::-webkit-scrollbar {
+    display: none;
+  }
+  .totem-fila-actions .btn,
+  .totem-fila-actions .badge {
+    flex: none;
+  }
+  .totem-fila-actions .btn {
+    height: 40px;
+  }
+  .totem-queue {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .totem-queue-card {
+    padding: 16px;
+  }
+  .totem-pickup {
+    font-size: 28px;
+  }
+  .stat-grid {
+    gap: 12px;
+  }
+  .card {
+    padding: 18px;
+  }
+  .btn,
+  .btn.small {
+    height: 44px;
+    min-height: 44px;
+  }
+  .btn.small {
+    padding: 0 14px;
+  }
+  .chip {
+    min-height: 40px;
+  }
+  .totem-start {
+    width: 100%;
+    max-width: 420px;
+  }
+  .totem-btn {
+    min-height: 56px;
+  }
+  .totem-success-card {
+    padding: 36px 22px;
+    border-radius: 28px;
+  }
+  .totem-success-card h1 {
+    font-size: 32px;
+  }
+  .totem-ticket {
+    min-width: 0;
+    width: 100%;
+    padding: 22px 18px;
+  }
+  .totem-ticket strong {
+    font-size: 68px;
+  }
+  .totem-success-card .totem-btn.ghost {
+    width: 100%;
+    min-height: 56px;
+  }
+}

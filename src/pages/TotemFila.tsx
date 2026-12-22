@@ -129,7 +129,7 @@ export function TotemFilaPage() {
           <h1>Fila do Totem</h1>
           <p className="muted">Pedidos pagos no autoatendimento, em tempo real. Avance o status para chamar o cliente.</p>
         </div>
-        <div className="strype-row-actions">
+        <div className="page-head-actions totem-fila-actions">
           <span
             className={`badge totem-fila-status ${connected ? 'badge-green' : 'badge-amber'}`}
             aria-live="polite"
@@ -141,7 +141,9 @@ export function TotemFilaPage() {
               Abrir totem ↗
             </a>
           )}
-          <button className="btn" onClick={() => setShowConfig((v) => !v)}>Configurar</button>
+          <button className="btn" onClick={() => setShowConfig((v) => !v)} aria-expanded={showConfig}>
+            Configurar
+          </button>
         </div>
       </div>
 

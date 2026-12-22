@@ -186,6 +186,19 @@ export function Layout() {
     setMenuOpen(false)
   }, [location.pathname])
 
+  useEffect(() => {
+    document.body.classList.toggle('menu-open', menuOpen)
+    if (!menuOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.classList.remove('menu-open')
+    }
+  }, [menuOpen])
+
   const navStartRef = useRef(typeof performance !== 'undefined' ? performance.now() : 0)
   useEffect(() => {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
@@ -293,7 +306,8 @@ export function Layout() {
                 className="input compact"
                 value={company?.id ?? ''}
                 onChange={(e) => selectCompany(e.target.value)}
-                title="Empresa ativa"
+                title={`Empresa ativa: ${company?.name ?? ''}`}
+                aria-label="Empresa ativa"
               >
                 {memberships.map((m) => (
                   <option key={m.company_id} value={m.company_id}>
