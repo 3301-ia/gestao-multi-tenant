@@ -1,4 +1,5 @@
 import { supabase } from '../../lib/supabase'
+import { updateShipmentStatus as apiUpdateShipmentStatus } from '../../lib/conglomerado/resources/sourcing'
 import type { DeliveryZone, Shipment, ShipmentStatus } from '../../lib/types'
 
 export async function listZones(companyId: string): Promise<DeliveryZone[]> {
@@ -75,6 +76,36 @@ export async function updateShipmentStatus(
   shipmentId: string,
   status: ShipmentStatus,
 ): Promise<Shipment> {
+  const { data: current, error: lookupError } = await supabase
+    .from('shipments')
+    .select('id, company_id, conglomerado_shipment_id')
+    .eq('id', shipmentId)
+    .single()
+  if (lookupError) throw lookupError
+
+  // Expedições orquestradas pelo Hub do conglomerado (ex.: dropshipping)
+  if (current.conglomerado_shipment_id) {
+    const updated = await apiUpdateShipmentStatus(
+      current.company_id as string,
+      current.conglomerado_shipment_id as string,
+      status,
+    )
+    const { data, error } = await supabase
+      .from('shipments')
+      .update({
+        status: updated.status,
+        tracking_code: updated.tracking_code,
+        carrier: updated.carrier,
+        dispatched_at: updated.dispatched_at,
+        delivered_at: updated.delivered_at,
+      })
+      .eq('id', shipmentId)
+      .select()
+      .single()
+    if (error) throw error
+    return data as Shipment
+  }
+
   const { data, error } = await supabase.rpc('logistics_update_shipment_status', {
     p_shipment_id: shipmentId,
     p_status: status,

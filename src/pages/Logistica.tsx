@@ -166,6 +166,7 @@ export function LogisticaPage() {
   }
 
   async function handleSaveTracking(order: DropshipOrder) {
+    if (!company) return
     const code = (trackingDrafts[order.id] ?? '').trim()
     if (!code) {
       setError('Informe o código de rastreio.')
@@ -174,7 +175,7 @@ export function LogisticaPage() {
     setBusy(true)
     setError(null)
     try {
-      await setDropshipTracking(order.id, code, order.carrier)
+      await setDropshipTracking(company.id, order.id, code, order.carrier)
       flash(`Rastreio ${code} vinculado à expedição ${order.shipment_code ?? ''}.`)
       await load()
     } catch (e) {

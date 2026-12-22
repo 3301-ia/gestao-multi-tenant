@@ -45,6 +45,107 @@ interface WebhookEvent {
   data: Record<string, unknown>
 }
 
+const DROPSHIP_FIELDS = [
+  'transaction_id',
+  'shipment_id',
+  'shipment_code',
+  'shipment_status',
+  'supplier_id',
+  'supplier_name',
+  'supplier_external_id',
+  'offer_id',
+  'offer_url',
+  'item_name',
+  'quantity',
+  'cost_amount',
+  'sale_amount',
+  'fee_amount',
+  'profit_amount',
+  'status',
+  'tracking_code',
+  'carrier',
+  'customer_name',
+  'customer_phone',
+  'customer_cep',
+  'customer_address',
+  'notes',
+  'supplier_paid_at',
+  'ordered_at',
+  'shipped_at',
+  'delivered_at',
+] as const
+
+const SHIPMENT_FIELDS = [
+  'transaction_id',
+  'code',
+  'status',
+  'recipient_name',
+  'recipient_phone',
+  'address',
+  'cep',
+  'shipping_fee',
+  'order_total',
+  'tracking_code',
+  'carrier',
+  'notes',
+  'dispatched_at',
+  'delivered_at',
+] as const
+
+function pickFields(data: Record<string, unknown>, fields: readonly string[]) {
+  const patch: Record<string, unknown> = {}
+  for (const field of fields) {
+    if (data[field] !== undefined) patch[field] = data[field]
+  }
+  return patch
+}
+
+/** Espelho local da ordem de dropshipping (fonte da verdade: conglomerado). */
+async function upsertDropshipOrder(
+  service: ReturnType<typeof createClient>,
+  companyId: string,
+  data: Record<string, unknown>,
+) {
+  const orderId = data.order_id as string | undefined
+  if (!orderId) return
+  const patch = {
+    id: orderId,
+    company_id: companyId,
+    updated_at: new Date().toISOString(),
+    ...pickFields(data, DROPSHIP_FIELDS),
+  }
+  const { error } = await service.from('dropship_orders').upsert(patch, { onConflict: 'id' })
+  if (error) throw new Error(`dropship_orders: ${error.message}`)
+}
+
+/** Espelho local da expedição (Hub de Logística). */
+async function upsertShipment(
+  service: ReturnType<typeof createClient>,
+  companyId: string,
+  data: Record<string, unknown>,
+) {
+  const shipmentId = data.shipment_id as string | undefined
+  if (!shipmentId) return
+  const patch = pickFields(data, SHIPMENT_FIELDS)
+  const { data: existing, error: lookupError } = await service
+    .from('shipments')
+    .select('id')
+    .eq('conglomerado_shipment_id', shipmentId)
+    .maybeSingle()
+  if (lookupError) throw new Error(`shipments lookup: ${lookupError.message}`)
+  if (existing?.id) {
+    const { error } = await service.from('shipments').update(patch).eq('id', existing.id)
+    if (error) throw new Error(`shipments update: ${error.message}`)
+    return
+  }
+  const { error } = await service.from('shipments').insert({
+    company_id: companyId,
+    conglomerado_shipment_id: shipmentId,
+    ...patch,
+  })
+  if (error) throw new Error(`shipments insert: ${error.message}`)
+}
+
 /**
  * Recebe os webhooks do Servidor do Conglomerado, valida a assinatura HMAC
  * (x-conglomerado-signature = sha256=hex(hmac(secret, "<timestamp>.<body>"))),
@@ -150,6 +251,31 @@ Deno.serve(async (req) => {
         p_transaction_id: data.transaction_id,
       })
       if (error) throw new Error(`totem_on_payment_refunded: ${error.message}`)
+    } else if (
+      type === 'dropship.order.created' ||
+      type === 'dropship.order.status_changed' ||
+      type === 'dropship.order.tracking' ||
+      type === 'dropship.supplier.paid'
+    ) {
+      await upsertDropshipOrder(service, companyId, data)
+    } else if (
+      type === 'logistics.shipment.created' ||
+      type === 'logistics.shipment.status_changed' ||
+      type === 'logistics.shipment.tracking'
+    ) {
+      await upsertShipment(service, companyId, data)
+      if (data.shipment_id) {
+        // Mantém o espelho da ordem de dropshipping coerente com a expedição
+        await service
+          .from('dropship_orders')
+          .update({
+            shipment_status: data.status ?? undefined,
+            tracking_code: data.tracking_code ?? undefined,
+            carrier: data.carrier ?? undefined,
+          })
+          .eq('company_id', companyId)
+          .eq('shipment_id', data.shipment_id)
+      }
     }
 
     return json({ ok: true, type })

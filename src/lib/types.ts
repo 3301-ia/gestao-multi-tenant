@@ -688,6 +688,20 @@ export interface SourcingSearchResult {
   generated_at: string
 }
 
+export interface SourcingSyncItemResult {
+  product_id: string
+  external_id: string
+  cost_price: number
+  shipping_cost: number
+  total_cost: number
+  available_quantity: number | null
+  active: boolean
+  sale_price: number
+  new_price: number | null
+  margin_percent: number
+  action: 'unchanged' | 'repriced' | 'alert' | 'paused' | 'unavailable'
+}
+
 export interface SourcingSyncResult {
   provider: string
   fallback: boolean
@@ -696,6 +710,7 @@ export interface SourcingSyncResult {
   repriced: number
   alerts: number
   paused: number
+  items?: SourcingSyncItemResult[]
   generated_at?: string
 }
 

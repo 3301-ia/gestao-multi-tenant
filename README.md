@@ -24,7 +24,8 @@ Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / S
 │   │   ├── 0004_branding_storage.sql  # identidade visual + bucket de mídia no Storage
 │   │   ├── 0005_autonomy.sql          # realtime, criptografia, previsão, telemetria e índices
 │   │   ├── 0006_conglomerado_integration.sql # integração por empresa, espelho de pagamentos/expedições, zonas de entrega
-│   │   └── 0007_totem_self_service.sql # Totem standalone (pedido materializado por webhook)
+│   │   ├── 0007_totem_self_service.sql # Totem standalone (pedido materializado por webhook)
+│   │   └── 0008_sourcing_dropship_client.sql # catálogo dropshipping + espelho de ordens + snapshot do Totem
 │   ├── functions/
 │   │   ├── ai-insights/               # Edge Function opcional de narrativa via LLM
 │   │   ├── conglomerado-provision/    # provisiona tenant/chaves no Servidor do Conglomerado
@@ -55,6 +56,7 @@ Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / S
    - `supabase/migrations/0005_autonomy.sql`
    - `supabase/migrations/0006_conglomerado_integration.sql`
    - `supabase/migrations/0007_totem_self_service.sql`
+   - `supabase/migrations/0008_sourcing_dropship_client.sql`
    - (opcional) `supabase/seed.sql`
 3. Em **Project Settings → API**, copie a **Project URL** e a **anon public key**.
 
@@ -322,7 +324,8 @@ VITE_SUPABASE_ANON_KEY=sb_publishable_...   # publishable/anon key (é pública)
 - **`src/modules/strype/service.ts`**: virou fachada fina sobre o client — as telas continuam iguais.
 - **`0006_conglomerado_integration.sql`**: tabela `company_integrations` (tenant + `pk_`; `sk_`/`webhook_secret` só legíveis pelo service_role), espelho `payments`, `delivery_zones` e espelho `shipments`.
 - **`conglomerado-provision`**: cria o tenant no conglomerado (via chave de plataforma), registra o webhook do SaaS e guarda as chaves.
-- **`conglomerado-webhook`**: valida HMAC-SHA256, atualiza `payments` e materializa pedidos do Totem (`totem_on_payment_approved` / `totem_on_payment_refunded`).
+- **`conglomerado-webhook`**: valida HMAC-SHA256, atualiza `payments`, materializa pedidos do Totem (`totem_on_payment_approved` / `totem_on_payment_refunded`) e espelha `dropship_orders` / `shipments` a partir dos eventos `dropship.order.*` e `logistics.shipment.*`.
+- **`0008_sourcing_dropship_client.sql`**: expansão do `totem_catalog`, espelho local de `dropship_orders` (Realtime) e snapshot do Totem com campos de dropshipping.
 
 ### Totem de autoatendimento
 
@@ -330,4 +333,9 @@ O quiosque público (`#/totem/:company_slug`) continua no SaaS: vitrine, catálo
 
 ### Radar de Ofertas e Dropshipping
 
-O motor de busca de ofertas, cálculo de margem e ordens de fornecedor vive no `conglomerado-server` (Fase 2). As telas `#/sourcing` e `#/dropshipping` consomem a API central; o catálogo local (`totem_catalog`) referencia a oferta e guarda os dados de fulfillment.
+O motor de busca de ofertas, cálculo de margem, ordens de fornecedor, split triplo e expedições vive no `conglomerado-server`. As telas `#/sourcing` e `#/dropshipping` consomem a API central (`/v1/sourcing/*`, `/v1/dropship/*`, `/v1/logistics/*`); o catálogo local (`totem_catalog`) guarda apenas os dados de vitrine/fulfillment do item importado (`fulfillment_type`, `supplier_external_id`, `cost_price`, `markup_percent`, `auto_sync_price`, alertas de sincronização).
+
+- **Importação em 1 clique**: grava o item no `totem_catalog` com `fulfillment_type = 'dropshipping'`; o `totem_prepare_order` envia custo/fornecedor no snapshot do pedido.
+- **Sincronização de preços**: o SaaS envia os itens ativos ao conglomerado, que revalida custo/disponibilidade, e aplica o resultado (repreço automático, alerta de margem ou pausa do item).
+- **Aprovação do pagamento**: o conglomerado cria a ordem de dropshipping e a expedição, reserva o custo em `supplier_payable` e só libera o lucro da empresa na liquidação. O SaaS recebe `dropship.order.*` e `logistics.shipment.*` pelo `conglomerado-webhook` e mantém os espelhos locais (`dropship_orders`, `shipments`) atualizados via Realtime.
+- **Painel de Pedidos Dropshipping** (`#/dropshipping`) e **Logística** (`#/logistica`): ações de status, rastreio e pagamento ao fornecedor chamam a API central; expedições do dropshipping aparecem na fila de expedição com link rápido para a oferta do fornecedor.

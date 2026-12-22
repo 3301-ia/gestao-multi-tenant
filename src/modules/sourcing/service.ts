@@ -1,4 +1,12 @@
 import { supabase } from '../../lib/supabase'
+import {
+  listDropshipOrders as apiListDropshipOrders,
+  paySupplier as apiPaySupplier,
+  searchOffers as apiSearchOffers,
+  setDropshipTracking as apiSetDropshipTracking,
+  syncPrices as apiSyncPrices,
+  updateDropshipOrder as apiUpdateDropshipOrder,
+} from '../../lib/conglomerado/resources/sourcing'
 import type {
   DropshipOrder,
   DropshipStatus,
@@ -16,53 +24,9 @@ function clamp(n: number, min: number, max: number): number {
   return Math.min(Math.max(n, min), max)
 }
 
-function errorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message
-  if (typeof error === 'object' && error && 'message' in error) {
-    return String((error as { message: unknown }).message)
-  }
-  return String(error)
-}
-
-/** Edge Function não publicada? Então seguimos pelo caminho RPC (sandbox). */
-function isFunctionUnavailable(error: unknown): boolean {
-  const name = (error as { name?: string } | null)?.name ?? ''
-  if (name === 'FunctionsFetchError' || name === 'FunctionsRelayError') return true
-  const status = (error as { context?: { status?: number } } | null)?.context?.status
-  if (status === 404) return true
-  const msg = errorMessage(error).toLowerCase()
-  return (
-    msg.includes('failed to send a request') ||
-    msg.includes('failed to fetch') ||
-    msg.includes('networkerror') ||
-    msg.includes('function not found') ||
-    msg.includes('relay error')
-  )
-}
-
-async function invokeFunction<T>(name: string, body: object): Promise<T> {
-  const { data, error } = await supabase.functions.invoke(name, { body })
-  if (error) {
-    const ctx = (error as { context?: { status?: number; json?: () => Promise<unknown> } }).context
-    if (ctx && ctx.status && ctx.status !== 404 && typeof ctx.json === 'function') {
-      try {
-        const payload = (await ctx.json()) as { error?: string } | null
-        if (payload?.error) throw new Error(String(payload.error))
-      } catch (inner) {
-        if (inner instanceof Error && !(inner instanceof SyntaxError)) throw inner
-      }
-    }
-    throw error
-  }
-  if (data && typeof data === 'object' && 'error' in (data as Record<string, unknown>)) {
-    throw new Error(String((data as Record<string, unknown>).error))
-  }
-  return data as T
-}
-
 /**
  * Preço sugerido = (custo + frete) / (1 - taxa Strype% - margem desejada%).
- * Mesma fórmula do orchestrator da Edge Function.
+ * Usado pelo simulador em tempo real; o motor no conglomerado usa a mesma fórmula.
  */
 export function priceOffer(
   offer: SourcingOffer,
@@ -133,61 +97,15 @@ export interface SearchOffersInput {
   sort?: SourcingSort
 }
 
-async function fallbackSearch(input: SearchOffersInput): Promise<SourcingSearchResult> {
-  const margin = clamp(Number(input.margin_percent ?? 40), 0, 90)
-  const limit = clamp(Number(input.limit ?? 12), 1, 30)
-  const { data: ctx, error: ctxError } = await supabase.rpc('sourcing_company_context', {
-    p_company_id: input.company_id,
-  })
-  if (ctxError) throw ctxError
-  const feePercent = Number((ctx as { platform_fee_percent?: number } | null)?.platform_fee_percent ?? 4.99)
-
-  const { data, error } = await supabase.rpc('sourcing_sandbox_search', {
-    p_company_id: input.company_id,
-    p_query: input.query,
-    p_limit: limit,
-  })
-  if (error) throw error
-  const raw = ((data as SourcingOffer[] | null) ?? [])
-  const priced = raw.map((o) => priceOffer(o, feePercent, margin))
-  const ranked = rankOffers(priced, input.filters ?? {}, input.sort ?? 'margin')
-
-  try {
-    await supabase.rpc('sourcing_record_offers', {
-      p_company_id: input.company_id,
-      p_offers: raw,
-    })
-  } catch {
-    // registro histórico é best effort
-  }
-
-  return {
-    query: input.query,
-    provider: 'sandbox',
-    fallback: true,
-    fee_percent: feePercent,
-    margin_percent: margin,
-    sort: input.sort ?? 'margin',
-    count: ranked.length,
-    offers: ranked,
-    generated_at: new Date().toISOString(),
-  }
-}
-
+/** Busca de ofertas no motor do conglomerado (adapters Mercado Livre/sandbox). */
 export async function searchOffers(input: SearchOffersInput): Promise<SourcingSearchResult> {
-  try {
-    return await invokeFunction<SourcingSearchResult>('sourcing-search', {
-      company_id: input.company_id,
-      query: input.query,
-      margin_percent: input.margin_percent ?? 40,
-      limit: input.limit ?? 12,
-      filters: input.filters ?? {},
-      sort: input.sort ?? 'margin',
-    })
-  } catch (error) {
-    if (!isFunctionUnavailable(error)) throw error
-    return fallbackSearch(input)
-  }
+  return apiSearchOffers(input.company_id, {
+    query: input.query,
+    margin_percent: input.margin_percent ?? 40,
+    limit: input.limit ?? 12,
+    filters: input.filters ?? {},
+    sort: input.sort ?? 'margin',
+  })
 }
 
 export interface ImportOfferResult {
@@ -203,20 +121,102 @@ export interface ImportOfferResult {
   supplier_id: string | null
 }
 
+/**
+ * Importação em 1 clique: publica a oferta no catálogo do Totem/Checkout.
+ * O catálogo é operação do SaaS; custo/markup seguem para o motor no
+ * conglomerado, que revalida preço e disponibilidade em `sourcing-sync-prices`.
+ */
 export async function importOffer(
   companyId: string,
   offer: SourcingOffer,
   markupPercent: number,
   autoSyncPrice: boolean,
 ): Promise<ImportOfferResult> {
-  const { data, error } = await supabase.rpc('sourcing_import_offer', {
-    p_company_id: companyId,
-    p_offer: { ...offer, auto_sync_price: autoSyncPrice },
-    p_markup_percent: markupPercent,
-    p_publish: true,
-  })
+  const cost = round2(Math.max(Number(offer.cost_price), 0))
+  const suggested =
+    Number(offer.suggested_price) > 0
+      ? round2(Number(offer.suggested_price))
+      : round2((cost + Math.max(Number(offer.shipping_cost), 0)) / Math.max(1 - markupPercent / 100, 0.05))
+  const payload = {
+    company_id: companyId,
+    source_type: 'manual' as const,
+    name: offer.title,
+    category: offer.category ?? 'Ofertas',
+    price: suggested,
+    image_url: offer.image_url ?? null,
+    active: true,
+    fulfillment_type: 'dropshipping' as const,
+    supplier_external_id: offer.seller_external_id ?? null,
+    cost_price: cost,
+    markup_percent: markupPercent,
+    auto_sync_price: autoSyncPrice,
+    offer_url: offer.permalink ?? null,
+    offer_origin: offer.origin,
+  }
+
+  const existing = await supabase
+    .from('totem_catalog')
+    .select('id')
+    .eq('company_id', companyId)
+    .eq('fulfillment_type', 'dropshipping')
+    .eq('name', offer.title)
+    .limit(1)
+    .maybeSingle()
+
+  if (existing.error) throw existing.error
+
+  if (existing.data?.id) {
+    const { data, error } = await supabase
+      .from('totem_catalog')
+      .update({
+        price: suggested,
+        cost_price: cost,
+        markup_percent: markupPercent,
+        auto_sync_price: autoSyncPrice,
+        image_url: payload.image_url,
+        offer_url: payload.offer_url,
+        offer_origin: payload.offer_origin,
+        supplier_external_id: payload.supplier_external_id,
+        active: true,
+        sync_alert: null,
+        sync_alert_at: null,
+      })
+      .eq('id', existing.data.id)
+      .select('id, name, price, cost_price, markup_percent, auto_sync_price, fulfillment_type, active, supplier_id')
+      .single()
+    if (error) throw error
+    return {
+      catalog_id: data.id as string,
+      created: false,
+      name: data.name as string,
+      price: Number(data.price),
+      cost_price: Number(data.cost_price ?? cost),
+      markup_percent: Number(data.markup_percent ?? markupPercent),
+      auto_sync_price: Boolean(data.auto_sync_price),
+      fulfillment_type: String(data.fulfillment_type),
+      active: Boolean(data.active),
+      supplier_id: (data.supplier_id as string | null) ?? null,
+    }
+  }
+
+  const { data, error } = await supabase
+    .from('totem_catalog')
+    .insert(payload)
+    .select('id, name, price, cost_price, markup_percent, auto_sync_price, fulfillment_type, active, supplier_id')
+    .single()
   if (error) throw error
-  return data as ImportOfferResult
+  return {
+    catalog_id: data.id as string,
+    created: true,
+    name: data.name as string,
+    price: Number(data.price),
+    cost_price: Number(data.cost_price ?? cost),
+    markup_percent: Number(data.markup_percent ?? markupPercent),
+    auto_sync_price: Boolean(data.auto_sync_price),
+    fulfillment_type: String(data.fulfillment_type),
+    active: Boolean(data.active),
+    supplier_id: (data.supplier_id as string | null) ?? null,
+  }
 }
 
 export async function listImportedOffers(companyId: string): Promise<ImportedOffer[]> {
@@ -232,79 +232,125 @@ export async function listImportedOffers(companyId: string): Promise<ImportedOff
   return (data ?? []) as ImportedOffer[]
 }
 
+/**
+ * Revalida preço e disponibilidade no conglomerado e aplica o resultado no
+ * catálogo: repreça itens com `auto_sync_price`, pausa indisponíveis/margem
+ * negativa e sinaliza alertas de margem apertada.
+ */
 export async function syncPrices(companyId: string): Promise<SourcingSyncResult> {
-  try {
-    return await invokeFunction<SourcingSyncResult>('sourcing-sync-prices', {
-      company_id: companyId,
-    })
-  } catch (error) {
-    if (!isFunctionUnavailable(error)) throw error
-    const { data, error: rpcError } = await supabase.rpc('sourcing_sandbox_sync', {
-      p_company_id: companyId,
-    })
-    if (rpcError) throw rpcError
-    const summary = (data ?? {}) as Record<string, unknown>
+  const { data: rows, error } = await supabase
+    .from('totem_catalog')
+    .select('id, price, markup_percent, auto_sync_price, supplier_external_id')
+    .eq('company_id', companyId)
+    .eq('fulfillment_type', 'dropshipping')
+    .eq('active', true)
+  if (error) throw error
+
+  const catalog = (rows ?? []) as Array<{
+    id: string
+    price: number
+    markup_percent: number | null
+    auto_sync_price: boolean
+    supplier_external_id: string | null
+  }>
+  const items = catalog
+    .filter((row) => Boolean(row.supplier_external_id))
+    .map((row) => ({
+      product_id: row.id,
+      external_id: row.supplier_external_id as string,
+      sale_price: Number(row.price),
+      markup_percent: row.markup_percent == null ? null : Number(row.markup_percent),
+      auto_sync_price: Boolean(row.auto_sync_price),
+    }))
+
+  if (items.length === 0) {
     return {
       provider: 'sandbox',
-      fallback: true,
-      checked: Number(summary.checked ?? 0),
-      changed: Number(summary.changed ?? 0),
-      repriced: Number(summary.repriced ?? 0),
-      alerts: Number(summary.alerts ?? 0),
-      paused: Number(summary.paused ?? 0),
+      fallback: false,
+      checked: 0,
+      changed: 0,
+      repriced: 0,
+      alerts: 0,
+      paused: 0,
       generated_at: new Date().toISOString(),
     }
+  }
+
+  const summary = await apiSyncPrices(companyId, items)
+  const now = new Date().toISOString()
+
+  for (const result of summary.items ?? []) {
+    const patch: Record<string, unknown> = {
+      cost_price: result.cost_price,
+      last_price_sync_at: now,
+    }
+    if (result.action === 'repriced' && result.new_price != null) {
+      patch.price = result.new_price
+      patch.sync_alert = null
+      patch.sync_alert_at = null
+    } else if (result.action === 'unavailable') {
+      patch.active = false
+      patch.sync_alert = 'Oferta indisponível no fornecedor — item pausado'
+      patch.sync_alert_at = now
+    } else if (result.action === 'paused') {
+      patch.active = false
+      patch.sync_alert = `Margem negativa (${result.margin_percent}%) — item pausado`
+      patch.sync_alert_at = now
+    } else if (result.action === 'alert') {
+      patch.sync_alert = `Margem apertada: ${result.margin_percent}% após mudança de custo`
+      patch.sync_alert_at = now
+    } else {
+      patch.sync_alert = null
+      patch.sync_alert_at = null
+    }
+    const { error: updateError } = await supabase.from('totem_catalog').update(patch).eq('id', result.product_id)
+    if (updateError) throw updateError
+  }
+
+  return {
+    provider: summary.provider,
+    fallback: summary.fallback,
+    checked: summary.checked,
+    changed: summary.changed,
+    repriced: summary.repriced,
+    alerts: summary.alerts,
+    paused: summary.paused,
+    generated_at: summary.generated_at,
   }
 }
 
 // ---------------------------------------------------------------------------
-// Pedidos de dropshipping
+// Pedidos de dropshipping (API do conglomerado)
 // ---------------------------------------------------------------------------
-export async function listDropshipOrders(
-  companyId: string,
-  limit = 100,
-): Promise<DropshipOrder[]> {
-  const { data, error } = await supabase.rpc('list_dropship_orders', {
-    p_company_id: companyId,
-    p_limit: limit,
-  })
-  if (error) throw error
-  return ((data as DropshipOrder[] | null) ?? []) as DropshipOrder[]
+export async function listDropshipOrders(companyId: string, limit = 100): Promise<DropshipOrder[]> {
+  return apiListDropshipOrders(companyId, limit)
 }
 
 export async function updateDropshipOrder(
+  companyId: string,
   orderId: string,
   status: DropshipStatus,
   trackingCode?: string | null,
   carrier?: string | null,
   notes?: string | null,
 ): Promise<void> {
-  const { error } = await supabase.rpc('dropship_update_order', {
-    p_order_id: orderId,
-    p_status: status,
-    p_tracking_code: trackingCode ?? null,
-    p_carrier: carrier ?? null,
-    p_notes: notes ?? null,
+  await apiUpdateDropshipOrder(companyId, orderId, {
+    status,
+    tracking_code: trackingCode ?? null,
+    carrier: carrier ?? null,
+    notes: notes ?? null,
   })
-  if (error) throw error
 }
 
 export async function setDropshipTracking(
+  companyId: string,
   orderId: string,
   trackingCode: string,
   carrier?: string | null,
 ): Promise<void> {
-  const { error } = await supabase.rpc('dropship_set_tracking', {
-    p_order_id: orderId,
-    p_tracking_code: trackingCode,
-    p_carrier: carrier ?? null,
-  })
-  if (error) throw error
+  await apiSetDropshipTracking(companyId, orderId, trackingCode, carrier ?? null)
 }
 
-export async function paySupplier(orderId: string): Promise<void> {
-  const { error } = await supabase.rpc('dropship_pay_supplier', {
-    p_order_id: orderId,
-  })
-  if (error) throw error
+export async function paySupplier(companyId: string, orderId: string): Promise<void> {
+  await apiPaySupplier(companyId, orderId)
 }

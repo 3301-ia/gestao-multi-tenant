@@ -141,15 +141,17 @@ export function DropshippingPage() {
   }
 
   async function handleAdvance(order: DropshipOrder, next: DropshipStatus) {
+    if (!company) return
     const tracking = trackingDrafts[order.id]?.trim() || order.tracking_code || null
     await run(
       order,
-      () => updateDropshipOrder(order.id, next, tracking),
+      () => updateDropshipOrder(company.id, order.id, next, tracking),
       `${order.item_name ?? 'Pedido'} → ${STATUS_LABEL[next]}.`,
     )
   }
 
   async function handleSaveTracking(order: DropshipOrder) {
+    if (!company) return
     const tracking = trackingDrafts[order.id]?.trim()
     if (!tracking) {
       setError('Informe o código de rastreio.')
@@ -157,18 +159,19 @@ export function DropshippingPage() {
     }
     await run(
       order,
-      () => setDropshipTracking(order.id, tracking, order.carrier),
+      () => setDropshipTracking(company.id, order.id, tracking, order.carrier),
       `Rastreio ${tracking} vinculado à expedição ${order.shipment_code ?? ''}.`,
     )
   }
 
   async function handlePaySupplier(order: DropshipOrder) {
+    if (!company) return
     if (!window.confirm(`Confirmar pagamento de ${formatCurrency(Number(order.cost_amount))} ao fornecedor ${order.supplier_name ?? ''}?`)) {
       return
     }
     await run(
       order,
-      () => paySupplier(order.id),
+      () => paySupplier(company.id, order.id),
       `Custo de ${formatCurrency(Number(order.cost_amount))} liberado do saldo do fornecedor.`,
     )
   }
