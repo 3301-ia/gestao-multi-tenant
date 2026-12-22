@@ -1,5 +1,6 @@
 import { supabase } from '../../lib/supabase'
 import type { ChecklistRun, ChecklistTemplate } from '../../lib/types'
+import { measureQuery } from '../../lib/telemetry'
 
 export async function listTemplates(companyId: string): Promise<ChecklistTemplate[]> {
   const { data, error } = await supabase
@@ -29,13 +30,15 @@ export async function createTemplate(
 }
 
 export async function listRuns(companyId: string): Promise<ChecklistRun[]> {
-  const { data, error } = await supabase
-    .from('checklist_runs')
-    .select('*, checklist_run_items(*)')
-    .eq('company_id', companyId)
-    .order('started_at', { ascending: false })
-  if (error) throw error
-  return (data ?? []) as unknown as ChecklistRun[]
+  return measureQuery('checklist_runs', async () => {
+    const { data, error } = await supabase
+      .from('checklist_runs')
+      .select('*, checklist_run_items(*)')
+      .eq('company_id', companyId)
+      .order('started_at', { ascending: false })
+    if (error) throw error
+    return (data ?? []) as unknown as ChecklistRun[]
+  })
 }
 
 export async function startRun(

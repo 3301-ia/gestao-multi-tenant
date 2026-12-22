@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { can } from '../lib/rbac'
 import { errorMessage, formatDateTime, formatNumber } from '../lib/format'
 import { getSegment } from '../lib/segments'
+import { useRealtimeRefresh } from '../lib/realtime'
 import type { Requisition, RequisitionStatus } from '../lib/types'
 import {
   createRequisition,
@@ -63,6 +64,14 @@ export function RequisicaoPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  useRealtimeRefresh({
+    companyId: company?.id,
+    tables: ['requisitions', 'requisition_items'],
+    onChange: () => {
+      void load()
+    },
+  })
 
   function updateLine(index: number, patch: Partial<Line>) {
     setLines((prev) => prev.map((line, i) => (i === index ? { ...line, ...patch } : line)))

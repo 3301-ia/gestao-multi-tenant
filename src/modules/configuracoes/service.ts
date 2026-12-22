@@ -1,6 +1,7 @@
 import { supabase } from '../../lib/supabase'
 import type { ModuleKey, SegmentKey } from '../../lib/segments'
 import type { BrandColors } from '../../lib/branding'
+import type { SecurityStatus } from '../../lib/types'
 
 const BUCKET = 'company-assets'
 
@@ -24,7 +25,7 @@ export async function uploadCompanyLogo(companyId: string, svgBlob: Blob): Promi
   const { error } = await supabase.storage.from(BUCKET).upload(path, svgBlob, {
     upsert: true,
     contentType: 'image/svg+xml',
-    cacheControl: '3600',
+    cacheControl: '31536000',
   })
   if (error) throw error
   const { data } = supabase.storage.from(BUCKET).getPublicUrl(path)
@@ -37,7 +38,7 @@ export async function uploadCompanyWelcomeVideo(companyId: string, file: File): 
   const { error } = await supabase.storage.from(BUCKET).upload(path, file, {
     upsert: true,
     contentType: file.type || 'video/mp4',
-    cacheControl: '3600',
+    cacheControl: '31536000',
   })
   if (error) throw error
   const { data } = supabase.storage.from(BUCKET).getPublicUrl(path)
@@ -71,6 +72,21 @@ export async function updateCompanyBranding(input: {
     p_secondary_color: input.colors.secondary,
     p_accent_color: input.colors.accent,
     p_welcome_video_url: input.welcomeVideoUrl,
+  })
+  if (error) throw error
+}
+
+export async function getSecurityStatus(companyId: string): Promise<SecurityStatus> {
+  const { data, error } = await supabase.rpc('get_security_status', {
+    p_company_id: companyId,
+  })
+  if (error) throw error
+  return data as SecurityStatus
+}
+
+export async function rotateCompanyKey(companyId: string): Promise<void> {
+  const { error } = await supabase.rpc('rotate_company_key', {
+    p_company_id: companyId,
   })
   if (error) throw error
 }

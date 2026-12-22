@@ -1,26 +1,24 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { supabase } from '../lib/supabase'
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, can } from '../lib/rbac'
+import { errorMessage, formatNumber } from '../lib/format'
 import { getSegment } from '../lib/segments'
-
-interface Stats {
-  stockItems: number
-  lowStock: number
-  pendingRequisitions: number
-  openChecklists: number
-  openOrders: number
-  activeProduction: number
-  openPdv: number
-}
+import { useRealtimeRefresh } from '../lib/realtime'
+import type { InventoryForecast } from '../lib/types'
+import {
+  getDashboardForecast,
+  getDashboardStats,
+  type DashboardStats,
+} from '../modules/dashboard/service'
 
 export function DashboardPage() {
   const { company, role, profile, hasModule } = useAuth()
   const segment = getSegment(company?.segment)
   const labels = segment.labels
 
-  const [stats, setStats] = useState<Stats | null>(null)
+  const [stats, setStats] = useState<DashboardStats | null>(null)
+  const [forecast, setForecast] = useState<InventoryForecast | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const showStock = hasModule('estoque') && can(role, 'stock.read')
@@ -32,76 +30,46 @@ export function DashboardPage() {
   const hasAnyCard =
     showStock || showRequisitions || showChecklists || showPdv || showLanchonete || showCaldeira
 
-  useEffect(() => {
+  const load = useCallback(async () => {
     if (!company) return
-    let active = true
-    void (async () => {
-      try {
-        const [itemsRes, reqRes, runRes, orderRes, prodRes, pdvRes] = await Promise.all([
-          showStock
-            ? supabase
-                .from('stock_items')
-                .select('current_stock, min_stock')
-                .eq('company_id', company.id)
-            : Promise.resolve(null),
-          showRequisitions
-            ? supabase
-                .from('requisitions')
-                .select('id', { count: 'exact', head: true })
-                .eq('company_id', company.id)
-                .eq('status', 'pendente')
-            : Promise.resolve(null),
-          showChecklists
-            ? supabase
-                .from('checklist_runs')
-                .select('id', { count: 'exact', head: true })
-                .eq('company_id', company.id)
-                .neq('status', 'concluido')
-            : Promise.resolve(null),
-          showLanchonete
-            ? supabase
-                .from('lanchonete_orders')
-                .select('id', { count: 'exact', head: true })
-                .eq('company_id', company.id)
-                .not('status', 'in', '("entregue","cancelado")')
-            : Promise.resolve(null),
-          showCaldeira
-            ? supabase
-                .from('caldeira_production')
-                .select('id', { count: 'exact', head: true })
-                .eq('company_id', company.id)
-                .not('status', 'in', '("pronto","entregue")')
-            : Promise.resolve(null),
-          showPdv
-            ? supabase
-                .from('pdv_orders')
-                .select('id', { count: 'exact', head: true })
-                .eq('company_id', company.id)
-                .not('status', 'in', '("entregue","cancelado")')
-            : Promise.resolve(null),
-        ])
-
-        const items = (itemsRes?.data ?? []) as { current_stock: number; min_stock: number }[]
-        if (!active) return
-        setStats({
-          stockItems: items.length,
-          lowStock: items.filter((i) => Number(i.current_stock) <= Number(i.min_stock)).length,
-          pendingRequisitions: reqRes?.count ?? 0,
-          openChecklists: runRes?.count ?? 0,
-          openOrders: orderRes?.count ?? 0,
-          activeProduction: prodRes?.count ?? 0,
-          openPdv: pdvRes?.count ?? 0,
-        })
-      } catch (e) {
-        if (active) setError(String(e))
-      }
-    })()
-    return () => {
-      active = false
+    try {
+      setError(null)
+      const [statsData, forecastData] = await Promise.all([
+        getDashboardStats(company.id),
+        showStock ? getDashboardForecast(company.id).catch(() => null) : Promise.resolve(null),
+      ])
+      setStats(statsData)
+      setForecast(forecastData)
+    } catch (e) {
+      setError(errorMessage(e))
     }
-  }, [company, showStock, showRequisitions, showChecklists, showLanchonete, showCaldeira, showPdv])
+  }, [company, showStock])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  useRealtimeRefresh({
+    companyId: company?.id,
+    tables: [
+      'stock_items',
+      'stock_movements',
+      'requisitions',
+      'checklist_runs',
+      'pdv_orders',
+      'lanchonete_orders',
+      'caldeira_production',
+    ],
+    onChange: () => {
+      void load()
+    },
+  })
 
   if (!company) return null
+
+  const riskItems = (forecast?.items ?? [])
+    .filter((item) => item.risk === 'critico' || item.risk === 'atencao')
+    .slice(0, 4)
 
   return (
     <div>
@@ -139,44 +107,44 @@ export function DashboardPage() {
           {showStock && (
             <Link to="/estoque" className="stat-card">
               <span className="stat-label">{labels.items} em estoque</span>
-              <span className="stat-value">{stats?.stockItems ?? '—'}</span>
+              <span className="stat-value">{stats?.stock_items ?? '—'}</span>
               <span className="stat-hint">
-                {stats ? `${stats.lowStock} abaixo do mínimo` : 'carregando…'}
+                {stats ? `${stats.low_stock} abaixo do mínimo` : 'carregando…'}
               </span>
             </Link>
           )}
           {showRequisitions && (
             <Link to="/requisicoes" className="stat-card">
               <span className="stat-label">Requisições pendentes</span>
-              <span className="stat-value">{stats?.pendingRequisitions ?? '—'}</span>
+              <span className="stat-value">{stats?.pending_requisitions ?? '—'}</span>
               <span className="stat-hint">aguardando aprovação</span>
             </Link>
           )}
           {showChecklists && (
             <Link to="/checklists" className="stat-card">
               <span className="stat-label">Checklists em aberto</span>
-              <span className="stat-value">{stats?.openChecklists ?? '—'}</span>
+              <span className="stat-value">{stats?.open_checklists ?? '—'}</span>
               <span className="stat-hint">em andamento</span>
             </Link>
           )}
           {showPdv && (
             <Link to="/pdv" className="stat-card">
               <span className="stat-label">{labels.pdvOrdersTitle} em aberto</span>
-              <span className="stat-value">{stats?.openPdv ?? '—'}</span>
+              <span className="stat-value">{stats?.open_pdv ?? '—'}</span>
               <span className="stat-hint">{labels.pdvTitle}</span>
             </Link>
           )}
           {showLanchonete && (
             <Link to="/lanchonete" className="stat-card">
               <span className="stat-label">Pedidos abertos</span>
-              <span className="stat-value">{stats?.openOrders ?? '—'}</span>
+              <span className="stat-value">{stats?.open_orders ?? '—'}</span>
               <span className="stat-hint">Lanchonete</span>
             </Link>
           )}
           {showCaldeira && (
             <Link to="/caldeira" className="stat-card">
               <span className="stat-label">Produção ativa</span>
-              <span className="stat-value">{stats?.activeProduction ?? '—'}</span>
+              <span className="stat-value">{stats?.active_production ?? '—'}</span>
               <span className="stat-hint">Painel Caldeira</span>
             </Link>
           )}
@@ -193,6 +161,57 @@ export function DashboardPage() {
             <Link className="btn primary" to="/configuracoes">
               Ir para Configurações
             </Link>
+          )}
+        </div>
+      )}
+
+      {showStock && forecast && (
+        <div className="card forecast-teaser">
+          <div className="forecast-teaser-head">
+            <div>
+              <h2>Previsão de reposição</h2>
+              <p className="muted small">
+                Análise dos últimos {forecast.window_days} dias · confiança média{' '}
+                {Math.round((forecast.summary.avg_confidence ?? 0) * 100)}%
+              </p>
+            </div>
+            <Link to="/inteligencia" className="btn small">
+              Ver análise completa
+            </Link>
+          </div>
+
+          {riskItems.length === 0 ? (
+            <p className="muted small" style={{ marginTop: 12 }}>
+              Nenhum {labels.item.toLowerCase()} em risco de ruptura na janela analisada.
+            </p>
+          ) : (
+            <ul className="forecast-mini-list">
+              {riskItems.map((item) => (
+                <li key={item.id}>
+                  <span className="forecast-mini-name">
+                    <strong>{item.name}</strong>
+                    <span className="muted small">
+                      {' '}
+                      · {formatNumber(item.current_stock)} {item.unit} em saldo
+                    </span>
+                  </span>
+                  <span className="forecast-mini-meta">
+                    {item.days_remaining != null && (
+                      <span className="muted small">
+                        ruptura em {formatNumber(item.days_remaining, 1)} d
+                      </span>
+                    )}
+                    <span
+                      className={`badge ${
+                        item.risk === 'critico' ? 'badge-red' : 'badge-amber'
+                      }`}
+                    >
+                      {item.risk === 'critico' ? 'Crítico' : 'Atenção'}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       )}

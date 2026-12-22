@@ -21,7 +21,9 @@ Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / S
 │   │   ├── 0001_schema.sql            # tabelas, enums, triggers, auditoria
 │   │   ├── 0002_rls.sql               # RLS por empresa/perfil + RPCs
 │   │   ├── 0003_segments_modules.sql  # segmentos, módulos por empresa e PDV/Serviços
-│   │   └── 0004_branding_storage.sql  # identidade visual + bucket de mídia no Storage
+│   │   ├── 0004_branding_storage.sql  # identidade visual + bucket de mídia no Storage
+│   │   └── 0005_autonomy.sql          # realtime, criptografia, previsão, telemetria e índices
+│   ├── functions/ai-insights/         # Edge Function opcional de narrativa via LLM
 │   └── seed.sql              # dados de demonstração (opcional)
 ├── src/
 │   ├── lib/                  # supabase client, tipos, RBAC, formatação
@@ -44,6 +46,7 @@ Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / S
    - `supabase/migrations/0002_rls.sql`
    - `supabase/migrations/0003_segments_modules.sql`
    - `supabase/migrations/0004_branding_storage.sql`
+   - `supabase/migrations/0005_autonomy.sql`
    - (opcional) `supabase/seed.sql`
 3. Em **Project Settings → API**, copie a **Project URL** e a **anon public key**.
 
@@ -108,6 +111,9 @@ on conflict (company_id, user_id) do update set role = 'admin';
 | Ver Painel Caldeira | ✅ | ✅ | ✅ | ✅ |
 | Operar produção | ✅ | ✅ | ✅ | — |
 | Ver auditoria | ✅ | ✅ | — | ✅ |
+| Ver observabilidade | ✅ | ✅ | — | ✅ |
+| Ver custos unitários | ✅ | ✅ | — | ✅ |
+| Definir custos / rotacionar chave | ✅ | ✅ / — | — | — |
 
 As permissões são aplicadas em **duas camadas**:
 
@@ -131,6 +137,15 @@ As permissões são aplicadas em **duas camadas**:
 | `update_company_branding(company_id, logo_url, primary_color, secondary_color, accent_color, welcome_video_url)` | Admin salva logo vetorial, paleta de cores e vídeo de boas-vindas. |
 | `add_company_member(company_id, email, role)` | Admin adiciona um usuário já cadastrado pelo e-mail. |
 | `register_stock_movement(item_id, type, quantity, reason)` | Movimenta estoque de forma atômica (`entrada`, `saida`, `quebra`, `ajuste`). |
+| `set_stock_item_cost(item_id, cost)` | Define o custo unitário cifrado (AES-256) do item (admin/gestor). |
+| `get_stock_item_costs(company_id)` | Devolve custos descriptografados (admin/gestor/auditor). |
+| `rotate_company_key(company_id)` | Rotaciona a chave AES-256 da empresa e re-cifra os dados sensíveis (admin). |
+| `get_security_status(company_id)` | Status de RLS, policies, colunas cifradas e fingerprint da chave. |
+| `list_pdv_orders(company_id)` / `list_lanchonete_orders(company_id)` | Lista pedidos com total descriptografado apenas para membros da empresa. |
+| `get_inventory_forecast(company_id, window_days)` | Previsão de consumo, dias até ruptura, quebras, tendência e sugestão de reposição. |
+| `get_dashboard_stats(company_id)` | Todos os indicadores do dashboard em uma única chamada. |
+| `get_observability(company_id, hours)` | Agregados de telemetria: erros, latência p95, rotas, sessões e operações lentas. |
+| `purge_telemetry(company_id, days)` | Remove eventos de telemetria antigos (admin). |
 
 ## Módulos
 
@@ -144,6 +159,8 @@ As permissões são aplicadas em **duas camadas**:
 | Painel Caldeira (só Alimentação) | `/caldeira` | `caldeira_production` |
 | Usuários | `/usuarios` | `company_members`, `profiles` |
 | Auditoria | `/auditoria` | `audit_logs` |
+| Inteligência preditiva | `/inteligencia` | `stock_items`, `stock_movements` (via RPC) |
+| Observabilidade | `/observabilidade` | `telemetry_events` (via RPC) |
 | Configurações (Admin) | `/configuracoes` | `companies`, `company_modules`, `storage.objects` |
 
 ### Segmentos e módulos
@@ -159,6 +176,50 @@ As permissões são aplicadas em **duas camadas**:
 - As cores **primária, secundária e destaque** são extraídas da paleta do logotipo (`src/lib/branding.ts`) e aplicadas como variáveis CSS globais (`--brand-primary`, `--brand-secondary`, `--brand-accent` + variantes RGB) em todo o sistema, com possibilidade de ajuste manual.
 - O bucket público `company-assets` no **Supabase Storage** guarda os logos SVG e os vídeos de boas-vindas (até 50 MB). Leitura é pública (CDN) e a escrita é restrita ao Admin da empresa dona da pasta (`<company_id>/...`).
 - O vídeo de boas-vindas é exibido no dashboard da empresa.
+
+### Tempo real (Supabase Realtime)
+
+- A migration `0005_autonomy.sql` adiciona as tabelas de negócio à publication `supabase_realtime` e define `REPLICA IDENTITY FULL` (necessário para eventos de exclusão com filtro por `company_id`).
+- No cliente, `src/lib/realtime.ts` assina `postgres_changes` filtrando por `company_id=eq.<empresa>` e agrupa rajadas com debounce. Estoque, requisições, checklists, PDV, lanchonete, caldeira, dashboard, inteligência e observabilidade recarregam automaticamente em todas as sessões abertas.
+- Em reconexão, o hook dispara um resync para capturar eventos perdidos. O topbar exibe um indicador discreto “Tempo real”.
+- As assinaturas respeitam RLS: cada usuário só recebe eventos das empresas às quais pertence.
+
+### Inteligência preditiva
+
+- `get_inventory_forecast` calcula, por item ativo: consumo médio diário (saídas + quebras na janela), taxa de quebra, dias até a ruptura, ponto de reposição, quantidade sugerida (cobertura de 14 dias + estoque mínimo), tendência das últimas semanas, confiança baseada no volume de movimentações e valor estimado com custo cifrado.
+- A tela **Inteligência** (`/inteligencia`) mostra os riscos, a narrativa do motor analítico local e permite gerar uma **requisição de reposição** com os itens sugeridos.
+- Opcionalmente, a Edge Function `supabase/functions/ai-insights` transforma o forecast em narrativa generativa via API OpenAI-compatível. Sem a função publicada, o sistema usa o motor local automaticamente.
+
+Para habilitar a IA generativa:
+
+```bash
+supabase functions deploy ai-insights
+supabase secrets set AI_API_KEY=sk-... AI_MODEL=gpt-4o-mini
+# opcional: AI_BASE_URL=https://seu-provedor-compativel/v1
+```
+
+### Segurança zero-trust e criptografia por linha
+
+- RLS continua obrigatório em todas as tabelas (leitura por membro, escrita por perfil).
+- Métricas sensíveis são cifradas com **AES-256 (pgcrypto)** por linha, com **chave exclusiva por empresa** guardada no schema `private` (sem grants para `anon`/`authenticated` e RLS sem policies). A API nunca expõe a chave.
+- Colunas cifradas: `stock_items.unit_cost_enc`, `pdv_orders.total_enc`, `lanchonete_orders.total_enc`. Totais gravados em claro são cifrados por trigger e a coluna em claro fica nula.
+- A leitura descriptografada acontece apenas por RPCs `security definer` que validam vínculo e perfil (`get_stock_item_costs`, `list_pdv_orders`, `list_lanchonete_orders`, `get_inventory_forecast`).
+- **Configurações → Segurança e isolamento** exibe o status (RLS, policies, fingerprint da chave) e permite **rotacionar a chave** (re-cifra todos os dados da empresa).
+
+### Performance de borda
+
+- Build dividido em chunks (`react`, `supabase`, `imagetracer` sob demanda) com `target: es2020`.
+- `public/_headers` e `vercel.json` configuram cache imutável de 1 ano para `/assets/*`, `no-cache` para `index.html` e headers de segurança. Em hosts que não leem `_headers` (ex.: Render), configure os mesmos headers no painel do host; os arquivos com hash já são servidos pelo CDN.
+- Logos e vídeos no Supabase Storage são enviados com `Cache-Control` de 1 ano e servidos pela CDN.
+- Índices compostos por empresa/período para dashboard, previsão, realtime e auditoria; dashboard passou a usar uma única RPC (`get_dashboard_stats`) em vez de seis consultas.
+- Preconnect automático para a origem do Supabase no carregamento da aplicação.
+
+### Observabilidade nativa
+
+- `src/lib/telemetry.ts` coleta erros globais, rejeições de promise, tempos de navegação, carregamento inicial, RPCs/consultas e batimentos de saúde a cada 60 s — em lote, silenciosamente e sem alterar a UI.
+- Os eventos vão para `telemetry_events` (RLS: insert por membro, leitura apenas admin/gestor/auditor).
+- A tela **Observabilidade** (`/observabilidade`) mostra status de saúde, erros, latência p95, sessões ativas, operações mais lentas, rotas mais usadas e erros recentes, com atualização por Realtime e polling de 30 s. Admins podem limpar eventos com mais de 30 dias.
+- Um `ErrorBoundary` registra falhas de renderização e oferece recarga segura.
 
 Detalhes da migração do legado em [`docs/MIGRACAO.md`](docs/MIGRACAO.md).
 
@@ -189,8 +250,9 @@ VITE_SUPABASE_ANON_KEY=sb_publishable_...   # publishable/anon key (é pública)
 
 ## Próximos passos
 
-- [ ] Conectar as operações reais de cada módulo (hoje o esqueleto já lê/escreve no Supabase).
 - [ ] Fluxo de convite por e-mail (hoje o admin adiciona pelo e-mail já cadastrado).
 - [ ] Upload de anexos (fichas técnicas, fotos) no Supabase Storage com policies por empresa.
 - [ ] Relatórios e exportações.
 - [ ] Testes automatizados de RLS (pgTAP ou Vitest + Supabase local).
+- [ ] Publicar a Edge Function `ai-insights` e configurar `AI_API_KEY` para narrativa generativa.
+- [ ] Configurar headers de cache no painel do Render (ou usar Vercel/Netlify/Cloudflare Pages, que leem `public/_headers`).

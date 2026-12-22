@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { can } from '../lib/rbac'
-import { errorMessage, formatNumber } from '../lib/format'
+import { errorMessage, formatCurrency, formatNumber } from '../lib/format'
+import { useRealtimeRefresh } from '../lib/realtime'
 import { getSegment } from '../lib/segments'
 import type { MovementType, StockItem } from '../lib/types'
 import {
   createStockItem,
   deleteStockItem,
+  getStockItemCosts,
   listStockItems,
   registerMovement,
+  setStockItemCost,
 } from '../modules/estoque/service'
 
 const MOVEMENT_LABELS: Record<MovementType, string> = {
@@ -23,8 +26,11 @@ export function EstoquePage() {
   const labels = getSegment(company?.segment).labels
   const canWrite = can(role, 'stock.write')
   const canMove = can(role, 'stock.move')
+  const canViewCost = canWrite || can(role, 'audit.read')
 
   const [items, setItems] = useState<StockItem[]>([])
+  const [costs, setCosts] = useState<Record<string, number>>({})
+  const [costEdit, setCostEdit] = useState<{ id: string; value: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -34,6 +40,7 @@ export function EstoquePage() {
     category: '',
     min_stock: '0',
     current_stock: '0',
+    cost: '',
   })
   const [mov, setMov] = useState({
     itemId: '',
@@ -47,8 +54,12 @@ export function EstoquePage() {
     if (!company) return
     try {
       setError(null)
-      const data = await listStockItems(company.id)
+      const [data, costMap] = await Promise.all([
+        listStockItems(company.id),
+        canViewCost ? getStockItemCosts(company.id).catch(() => ({})) : Promise.resolve({}),
+      ])
       setItems(data)
+      setCosts(costMap)
       setMov((prev) => ({
         ...prev,
         itemId: prev.itemId || data[0]?.id || '',
@@ -64,13 +75,21 @@ export function EstoquePage() {
     void load()
   }, [load])
 
+  useRealtimeRefresh({
+    companyId: company?.id,
+    tables: ['stock_items', 'stock_movements'],
+    onChange: () => {
+      void load()
+    },
+  })
+
   async function handleCreate(e: FormEvent) {
     e.preventDefault()
     if (!company) return
     setBusy(true)
     setError(null)
     try {
-      await createStockItem({
+      const created = await createStockItem({
         company_id: company.id,
         name: form.name.trim(),
         unit: form.unit.trim() || 'UN',
@@ -78,7 +97,11 @@ export function EstoquePage() {
         min_stock: Number(form.min_stock) || 0,
         current_stock: Number(form.current_stock) || 0,
       })
-      setForm({ name: '', unit: 'UN', category: '', min_stock: '0', current_stock: '0' })
+      const cost = Number(form.cost)
+      if (form.cost.trim() !== '' && Number.isFinite(cost) && cost >= 0) {
+        await setStockItemCost(created.id, cost)
+      }
+      setForm({ name: '', unit: 'UN', category: '', min_stock: '0', current_stock: '0', cost: '' })
       await load()
     } catch (e) {
       setError(errorMessage(e))
@@ -100,6 +123,23 @@ export function EstoquePage() {
       setError(errorMessage(e))
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function handleSaveCost() {
+    if (!costEdit) return
+    const value = Number(costEdit.value.replace(',', '.'))
+    if (!Number.isFinite(value) || value < 0) {
+      setError('Informe um custo válido (maior ou igual a zero).')
+      return
+    }
+    setError(null)
+    try {
+      await setStockItemCost(costEdit.id, value)
+      setCostEdit(null)
+      await load()
+    } catch (e) {
+      setError(errorMessage(e))
     }
   }
 
@@ -240,6 +280,20 @@ export function EstoquePage() {
                 onChange={(e) => setForm({ ...form, current_stock: e.target.value })}
               />
             </label>
+            {canWrite && (
+              <label className="field">
+                <span>Custo unitário (R$)</span>
+                <input
+                  className="input"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={form.cost}
+                  onChange={(e) => setForm({ ...form, cost: e.target.value })}
+                  placeholder="Opcional · cifrado"
+                />
+              </label>
+            )}
             <button className="btn primary" disabled={busy}>
               Adicionar
             </button>
@@ -262,6 +316,7 @@ export function EstoquePage() {
                   <th>Categoria</th>
                   <th>Saldo atual</th>
                   <th>Mínimo</th>
+                  {canViewCost && <th>Custo unit.</th>}
                   <th>Situação</th>
                   {canWrite && <th></th>}
                 </tr>
@@ -279,6 +334,64 @@ export function EstoquePage() {
                       <td>
                         {formatNumber(item.min_stock)} {item.unit}
                       </td>
+                      {canViewCost && (
+                        <td>
+                          {costEdit?.id === item.id ? (
+                            <span className="cost-edit">
+                              <input
+                                className="input compact"
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                autoFocus
+                                value={costEdit.value}
+                                onChange={(e) =>
+                                  setCostEdit({ id: item.id, value: e.target.value })
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault()
+                                    void handleSaveCost()
+                                  }
+                                  if (e.key === 'Escape') setCostEdit(null)
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="btn small primary"
+                                onClick={() => void handleSaveCost()}
+                              >
+                                Salvar
+                              </button>
+                              <button
+                                type="button"
+                                className="btn ghost small"
+                                onClick={() => setCostEdit(null)}
+                              >
+                                ✕
+                              </button>
+                            </span>
+                          ) : (
+                            <span className="cost-cell">
+                              {costs[item.id] != null ? formatCurrency(costs[item.id]) : '—'}
+                              {canWrite && (
+                                <button
+                                  type="button"
+                                  className="btn ghost small"
+                                  onClick={() =>
+                                    setCostEdit({
+                                      id: item.id,
+                                      value: costs[item.id] != null ? String(costs[item.id]) : '',
+                                    })
+                                  }
+                                >
+                                  {costs[item.id] != null ? 'Editar' : 'Definir'}
+                                </button>
+                              )}
+                            </span>
+                          )}
+                        </td>
+                      )}
                       <td>
                         <span className={`badge ${low ? 'badge-red' : 'badge-green'}`}>
                           {low ? 'Abaixo do mínimo' : 'OK'}

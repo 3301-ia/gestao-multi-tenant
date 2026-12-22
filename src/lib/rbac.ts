@@ -38,6 +38,7 @@ export type Permission =
   | 'caldeira.operate'
   | 'caldeira.manage'
   | 'audit.read'
+  | 'observability.read'
 
 const GESTOR_PERMISSIONS: Permission[] = [
   'stock.read',
@@ -59,6 +60,7 @@ const GESTOR_PERMISSIONS: Permission[] = [
   'caldeira.operate',
   'caldeira.manage',
   'audit.read',
+  'observability.read',
 ]
 
 const OPERADOR_PERMISSIONS: Permission[] = [
@@ -84,6 +86,7 @@ const AUDITOR_PERMISSIONS: Permission[] = [
   'lanchonete.read',
   'caldeira.read',
   'audit.read',
+  'observability.read',
 ]
 
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {

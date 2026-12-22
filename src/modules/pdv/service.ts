@@ -1,5 +1,6 @@
 import { supabase } from '../../lib/supabase'
 import type { OrderStatus, PdvItem, PdvOrder } from '../../lib/types'
+import { measureQuery, measureRpc } from '../../lib/telemetry'
 
 export async function listPdvItems(companyId: string): Promise<PdvItem[]> {
   const { data, error } = await supabase
@@ -29,13 +30,15 @@ export async function deletePdvItem(id: string): Promise<void> {
 }
 
 export async function listPdvOrders(companyId: string): Promise<PdvOrder[]> {
-  const { data, error } = await supabase
-    .from('pdv_orders')
-    .select('*, pdv_order_items(*)')
-    .eq('company_id', companyId)
-    .order('created_at', { ascending: false })
-  if (error) throw error
-  return (data ?? []) as unknown as PdvOrder[]
+  // Totais são cifrados em repouso; a RPC devolve os pedidos com total
+  // descriptografado apenas para membros da empresa.
+  return measureRpc('list_pdv_orders', async () => {
+    const { data, error } = await supabase.rpc('list_pdv_orders', {
+      p_company_id: companyId,
+    })
+    if (error) throw error
+    return (Array.isArray(data) ? data : []) as unknown as PdvOrder[]
+  })
 }
 
 export async function createPdvOrder(
@@ -84,7 +87,8 @@ export async function createPdvOrder(
     throw itemsError
   }
 
-  return order as unknown as PdvOrder
+  // O total é cifrado pelo trigger no banco; devolvemos o valor calculado localmente
+  return { ...(order as unknown as PdvOrder), total }
 }
 
 export async function setPdvOrderStatus(orderId: string, status: OrderStatus): Promise<void> {

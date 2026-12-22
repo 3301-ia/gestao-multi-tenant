@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { errorMessage } from '../lib/format'
+import { errorMessage, formatDateTime } from '../lib/format'
 import {
   DEFAULT_BRAND_COLORS,
   isHexColor,
@@ -15,8 +15,11 @@ import {
   type ModuleKey,
   type SegmentKey,
 } from '../lib/segments'
+import type { SecurityStatus } from '../lib/types'
 import {
+  getSecurityStatus,
   removeCompanyAssetByUrl,
+  rotateCompanyKey,
   updateCompanyBranding,
   updateCompanySettings,
   uploadCompanyLogo,
@@ -53,6 +56,10 @@ export function ConfiguracoesPage() {
   const [logoRemoved, setLogoRemoved] = useState(false)
   const [logoProcessing, setLogoProcessing] = useState(false)
   const [logoError, setLogoError] = useState<string | null>(null)
+
+  const [security, setSecurity] = useState<SecurityStatus | null>(null)
+  const [securityLoading, setSecurityLoading] = useState(true)
+  const [rotating, setRotating] = useState(false)
 
   const [videoFile, setVideoFile] = useState<File | null>(null)
   const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null)
@@ -91,6 +98,48 @@ export function ConfiguracoesPage() {
     setError(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [company?.id])
+
+  useEffect(() => {
+    if (!company) return
+    let active = true
+    setSecurityLoading(true)
+    getSecurityStatus(company.id)
+      .then((data) => {
+        if (active) setSecurity(data)
+      })
+      .catch(() => {
+        if (active) setSecurity(null)
+      })
+      .finally(() => {
+        if (active) setSecurityLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [company?.id])
+
+  async function handleRotateKey() {
+    if (!company) return
+    if (
+      !window.confirm(
+        'Rotacionar a chave de criptografia? Todos os dados sensíveis da empresa serão recifrados com uma nova chave AES-256.',
+      )
+    ) {
+      return
+    }
+    setRotating(true)
+    setError(null)
+    setSuccess(null)
+    try {
+      await rotateCompanyKey(company.id)
+      setSecurity(await getSecurityStatus(company.id))
+      setSuccess('Chave de criptografia rotacionada com sucesso.')
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setRotating(false)
+    }
+  }
 
   const modulesKey = modules.join('|')
   useEffect(() => {
@@ -262,7 +311,7 @@ export function ConfiguracoesPage() {
         <div>
           <h1>Configurações</h1>
           <p className="muted">
-            Segmento, módulos ativos, identidade visual e mídia da empresa.
+            Segmento, módulos ativos, identidade visual, mídia e segurança da empresa.
           </p>
         </div>
       </div>
@@ -497,6 +546,61 @@ export function ConfiguracoesPage() {
               Lanchonete e Painel Caldeira são módulos exclusivos do segmento Alimentação e
               por isso não aparecem aqui.
             </p>
+          )}
+        </div>
+
+        <div className="card">
+          <h2>Segurança e isolamento</h2>
+          <p className="muted small" style={{ marginBottom: 14 }}>
+            Isolamento total por empresa: RLS em todas as tabelas e criptografia AES-256
+            em nível de linha para métricas sensíveis (custos unitários e totais de
+            pedidos). As chaves ficam em schema privado, fora da API, e só são usadas por
+            funções autorizadas.
+          </p>
+          {securityLoading ? (
+            <p className="muted small">Verificando…</p>
+          ) : security ? (
+            <div className="security-grid">
+              <div className="security-item">
+                <span className="stat-label">RLS ativo</span>
+                <strong>
+                  {security.rls_tables}/{security.total_tables} tabelas
+                </strong>
+                <span className="muted small">{security.policies} policies por empresa/perfil</span>
+              </div>
+              <div className="security-item">
+                <span className="stat-label">Criptografia em repouso</span>
+                <strong>{security.encryption_algorithm}</strong>
+                <span className="muted small">{security.encrypted_columns.join(' · ')}</span>
+              </div>
+              <div className="security-item">
+                <span className="stat-label">Chave da empresa</span>
+                <strong>{security.key_fingerprint ?? '—'}</strong>
+                <span className="muted small">
+                  criada {formatDateTime(security.key_created_at)}
+                  {security.key_rotated_at
+                    ? ` · rotacionada ${formatDateTime(security.key_rotated_at)}`
+                    : ''}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <p className="muted small">
+              Não foi possível carregar o status de segurança. Confirme se a migration
+              0005 foi executada no Supabase.
+            </p>
+          )}
+          {security && (
+            <div className="actions" style={{ marginTop: 14 }}>
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => void handleRotateKey()}
+                disabled={rotating}
+              >
+                {rotating ? 'Rotacionando…' : 'Rotacionar chave de criptografia'}
+              </button>
+            </div>
           )}
         </div>
 

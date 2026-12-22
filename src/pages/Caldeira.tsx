@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { can } from '../lib/rbac'
 import { errorMessage, formatDateTime, formatNumber } from '../lib/format'
+import { useRealtimeRefresh } from '../lib/realtime'
 import type { CaldeiraProduction, ProductionStatus } from '../lib/types'
 import {
   createProduction,
@@ -60,6 +61,14 @@ export function CaldeiraPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  useRealtimeRefresh({
+    companyId: company?.id,
+    tables: ['caldeira_production'],
+    onChange: () => {
+      void load()
+    },
+  })
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault()

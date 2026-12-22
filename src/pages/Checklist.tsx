@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { can } from '../lib/rbac'
 import { errorMessage, formatDateTime } from '../lib/format'
 import { getSegment } from '../lib/segments'
+import { useRealtimeRefresh } from '../lib/realtime'
 import type { ChecklistRun, ChecklistTemplate } from '../lib/types'
 import {
   createTemplate,
@@ -45,6 +46,14 @@ export function ChecklistPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  useRealtimeRefresh({
+    companyId: company?.id,
+    tables: ['checklist_templates', 'checklist_runs', 'checklist_run_items'],
+    onChange: () => {
+      void load()
+    },
+  })
 
   async function handleCreateTemplate(e: FormEvent) {
     e.preventDefault()

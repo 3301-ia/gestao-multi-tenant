@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { can } from '../lib/rbac'
 import { errorMessage, formatCurrency, formatDateTime, formatNumber } from '../lib/format'
+import { useRealtimeRefresh } from '../lib/realtime'
 import type { LanchoneteOrder, LanchoneteProduct, OrderStatus } from '../lib/types'
 import {
   createOrder,
@@ -65,6 +66,14 @@ export function LanchonetePage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  useRealtimeRefresh({
+    companyId: company?.id,
+    tables: ['lanchonete_orders', 'lanchonete_order_items'],
+    onChange: () => {
+      void load()
+    },
+  })
 
   async function handleCreateProduct(e: FormEvent) {
     e.preventDefault()

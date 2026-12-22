@@ -1,5 +1,6 @@
 import { supabase } from '../../lib/supabase'
 import type { LanchoneteOrder, LanchoneteProduct, OrderStatus } from '../../lib/types'
+import { measureRpc } from '../../lib/telemetry'
 
 export async function listProducts(companyId: string): Promise<LanchoneteProduct[]> {
   const { data, error } = await supabase
@@ -24,13 +25,13 @@ export async function createProduct(input: {
 }
 
 export async function listOrders(companyId: string): Promise<LanchoneteOrder[]> {
-  const { data, error } = await supabase
-    .from('lanchonete_orders')
-    .select('*, lanchonete_order_items(*)')
-    .eq('company_id', companyId)
-    .order('created_at', { ascending: false })
-  if (error) throw error
-  return (data ?? []) as unknown as LanchoneteOrder[]
+  return measureRpc('list_lanchonete_orders', async () => {
+    const { data, error } = await supabase.rpc('list_lanchonete_orders', {
+      p_company_id: companyId,
+    })
+    if (error) throw error
+    return (Array.isArray(data) ? data : []) as unknown as LanchoneteOrder[]
+  })
 }
 
 export async function createOrder(
@@ -66,7 +67,7 @@ export async function createOrder(
   })
   if (itemError) throw itemError
 
-  return order as unknown as LanchoneteOrder
+  return { ...(order as unknown as LanchoneteOrder), total }
 }
 
 export async function setOrderStatus(orderId: string, status: OrderStatus): Promise<void> {

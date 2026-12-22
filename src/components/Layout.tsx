@@ -1,8 +1,10 @@
-import type { ReactNode } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { can, ROLE_LABELS, type Permission } from '../lib/rbac'
 import { getSegment, moduleLabel, type ModuleKey } from '../lib/segments'
+import { useRealtimeConnected } from '../lib/realtime'
+import { trackNavigation } from '../lib/telemetry'
 
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -76,6 +78,17 @@ const ICONS = {
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
     </Icon>
   ),
+  intelligence: (
+    <Icon>
+      <path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Z" />
+      <path d="M18.5 15.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1Z" />
+    </Icon>
+  ),
+  observability: (
+    <Icon>
+      <path d="M3 12h4l2.5-7 4 14 2.5-7h5" />
+    </Icon>
+  ),
   users: (
     <Icon>
       <circle cx="9" cy="8" r="3.2" />
@@ -98,16 +111,19 @@ const NAV_ITEMS: {
   icon: ReactNode
   permission?: Permission
   module?: ModuleKey
+  segmentLabel?: boolean
 }[] = [
   { to: '/', label: 'Dashboard', icon: ICONS.dashboard },
   { to: '/estoque', label: 'Estoque', icon: ICONS.stock, permission: 'stock.read', module: 'estoque' },
   { to: '/requisicoes', label: 'Requisições', icon: ICONS.requisition, permission: 'requisition.read', module: 'requisicoes' },
   { to: '/checklists', label: 'Checklists', icon: ICONS.checklist, permission: 'checklist.read', module: 'checklists' },
-  { to: '/pdv', label: 'PDV', icon: ICONS.pdv, permission: 'pdv.read', module: 'pdv_servicos' },
+  { to: '/inteligencia', label: 'Inteligência', icon: ICONS.intelligence, permission: 'stock.read', module: 'estoque' },
+  { to: '/pdv', label: 'PDV', icon: ICONS.pdv, permission: 'pdv.read', module: 'pdv_servicos', segmentLabel: true },
   { to: '/lanchonete', label: 'Lanchonete', icon: ICONS.lanchonete, permission: 'lanchonete.read', module: 'lanchonete' },
   { to: '/caldeira', label: 'Painel Caldeira', icon: ICONS.caldeira, permission: 'caldeira.read', module: 'caldeira' },
   { to: '/usuarios', label: 'Usuários', icon: ICONS.users, permission: 'users.manage' },
   { to: '/auditoria', label: 'Auditoria', icon: ICONS.audit, permission: 'audit.read' },
+  { to: '/observabilidade', label: 'Observabilidade', icon: ICONS.observability, permission: 'observability.read' },
   { to: '/configuracoes', label: 'Configurações', icon: ICONS.settings, permission: 'company.manage' },
 ]
 
@@ -121,7 +137,17 @@ function initials(value: string) {
 export function Layout() {
   const { company, role, profile, user, memberships, selectCompany, signOut, hasModule } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const realtimeConnected = useRealtimeConnected()
   const segment = getSegment(company?.segment)
+
+  const navStartRef = useRef(typeof performance !== 'undefined' ? performance.now() : 0)
+  useEffect(() => {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    const duration = now - navStartRef.current
+    navStartRef.current = now
+    trackNavigation(location.pathname, duration)
+  }, [location.pathname])
 
   const visibleNav = NAV_ITEMS.filter(
     (item) =>
@@ -170,7 +196,9 @@ export function Layout() {
             >
               <span className="nav-icon">{item.icon}</span>
               <span className="nav-label">
-                {item.module ? moduleLabel(item.module, company?.segment) : item.label}
+                {item.segmentLabel && item.module
+                  ? moduleLabel(item.module, company?.segment)
+                  : item.label}
               </span>
             </NavLink>
           ))}
@@ -210,6 +238,19 @@ export function Layout() {
           </div>
 
           <div className="user-box">
+            <span
+              className={`live-pill${realtimeConnected ? ' on' : ''}`}
+              title={
+                realtimeConnected
+                  ? 'Sincronização em tempo real ativa'
+                  : 'Conectando ao canal de tempo real…'
+              }
+            >
+              <span className="live-dot" />
+              <span className="live-text">
+                {realtimeConnected ? 'Tempo real' : 'Conectando'}
+              </span>
+            </span>
             <span className="avatar" aria-hidden="true">
               {initials(profile?.full_name || user?.email || '?')}
             </span>

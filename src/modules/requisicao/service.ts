@@ -1,14 +1,17 @@
 import { supabase } from '../../lib/supabase'
 import type { Requisition, RequisitionStatus } from '../../lib/types'
+import { measureQuery } from '../../lib/telemetry'
 
 export async function listRequisitions(companyId: string): Promise<Requisition[]> {
-  const { data, error } = await supabase
-    .from('requisitions')
-    .select('*, requisition_items(*)')
-    .eq('company_id', companyId)
-    .order('created_at', { ascending: false })
-  if (error) throw error
-  return (data ?? []) as unknown as Requisition[]
+  return measureQuery('requisitions', async () => {
+    const { data, error } = await supabase
+      .from('requisitions')
+      .select('*, requisition_items(*)')
+      .eq('company_id', companyId)
+      .order('created_at', { ascending: false })
+    if (error) throw error
+    return (data ?? []) as unknown as Requisition[]
+  })
 }
 
 export async function createRequisition(

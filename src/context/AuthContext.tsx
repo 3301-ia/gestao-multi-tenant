@@ -12,6 +12,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import type { Company, CompanyModule, Membership, Profile, Role } from '../lib/types'
 import type { ModuleKey } from '../lib/segments'
 import { applyBrandTheme } from '../lib/branding'
+import { setTelemetryContext } from '../lib/telemetry'
 
 interface AuthContextValue {
   session: Session | null
@@ -170,6 +171,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     activeCompany?.secondary_color,
     activeCompany?.accent_color,
   ])
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return
+    void supabase.realtime.setAuth(session?.access_token ?? null)
+  }, [session?.access_token])
+
+  useEffect(() => {
+    if (!activeCompany) {
+      setTelemetryContext(null)
+      return
+    }
+    setTelemetryContext({
+      companyId: activeCompany.id,
+      userId: session?.user?.id ?? null,
+    })
+  }, [activeCompany?.id, session?.user?.id])
 
   const refresh = useCallback(async () => {
     const { data } = await supabase.auth.getSession()

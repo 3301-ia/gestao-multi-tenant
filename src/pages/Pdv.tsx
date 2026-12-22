@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { can } from '../lib/rbac'
 import { errorMessage, formatCurrency, formatDateTime, formatNumber } from '../lib/format'
 import { getSegment } from '../lib/segments'
+import { useRealtimeRefresh } from '../lib/realtime'
 import type { OrderStatus, PdvItem, PdvOrder } from '../lib/types'
 import {
   createPdvItem,
@@ -91,6 +92,14 @@ export function PdvPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  useRealtimeRefresh({
+    companyId: company?.id,
+    tables: ['pdv_items', 'pdv_orders', 'pdv_order_items'],
+    onChange: () => {
+      void load()
+    },
+  })
 
   async function handleCreateItem(e: FormEvent) {
     e.preventDefault()

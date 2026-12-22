@@ -219,3 +219,119 @@ export interface PdvOrder {
   created_at: string
   pdv_order_items: PdvOrderItem[]
 }
+
+export type ForecastRisk = 'critico' | 'atencao' | 'ok' | 'sem_dados'
+
+export interface ForecastItem {
+  id: string
+  name: string
+  unit: string
+  category: string | null
+  current_stock: number
+  min_stock: number
+  unit_cost: number | null
+  stock_value: number | null
+  movements_count: number
+  total_out: number
+  total_breakage: number
+  breakage_rate: number
+  avg_daily_out: number
+  days_remaining: number | null
+  days_to_min: number | null
+  reorder_point: number
+  suggested_qty: number
+  suggested_cost: number | null
+  confidence: number
+  trend_pct: number | null
+  last_movement_at: string | null
+  projected_stockout_at: string | null
+  risk: ForecastRisk
+}
+
+export interface ForecastSummary {
+  items: number
+  critical: number
+  warning: number
+  out_of_stock_soon: number
+  reorder_estimated_cost: number
+  stock_value: number
+  avg_confidence: number
+}
+
+export interface InventoryForecast {
+  generated_at: string
+  window_days: number
+  summary: ForecastSummary
+  items: ForecastItem[]
+}
+
+export interface TelemetryEvent {
+  id: string
+  company_id: string
+  user_id: string | null
+  kind: 'error' | 'performance' | 'navigation' | 'health'
+  name: string
+  value: number | null
+  path: string | null
+  session_id: string | null
+  metadata: Record<string, unknown> | null
+  created_at: string
+}
+
+export interface ObservabilityTotals {
+  events: number
+  errors: number
+  performance_events: number
+  navigations: number
+  health_checks: number
+  active_sessions: number
+  avg_latency_ms: number | null
+  p95_latency_ms: number | null
+  avg_page_load_ms: number | null
+  avg_rpc_ms: number | null
+}
+
+export interface ObservabilitySlowOp {
+  name: string
+  calls: number
+  avg_ms: number | null
+  p95_ms: number | null
+  max_ms: number | null
+}
+
+export interface ObservabilityRoute {
+  path: string
+  views: number
+}
+
+export interface ObservabilitySnapshot {
+  generated_at: string
+  window_hours: number
+  totals: ObservabilityTotals
+  slow_operations: ObservabilitySlowOp[]
+  routes: ObservabilityRoute[]
+  recent_errors: {
+    id: string
+    name: string
+    path: string | null
+    metadata: Record<string, unknown> | null
+    created_at: string
+  }[]
+  health: {
+    created_at: string
+    value: number | null
+    metadata: Record<string, unknown> | null
+  } | null
+}
+
+export interface SecurityStatus {
+  tenant_isolation: boolean
+  rls_tables: number
+  total_tables: number
+  policies: number
+  encrypted_columns: string[]
+  encryption_algorithm: string
+  key_created_at: string | null
+  key_rotated_at: string | null
+  key_fingerprint: string | null
+}

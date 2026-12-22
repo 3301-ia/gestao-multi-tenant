@@ -19,6 +19,8 @@ import { CaldeiraPage } from './pages/Caldeira'
 import { UsuariosPage } from './pages/Usuarios'
 import { AuditoriaPage } from './pages/Auditoria'
 import { ConfiguracoesPage } from './pages/Configuracoes'
+import { InteligenciaPage } from './pages/Inteligencia'
+import { ObservabilidadePage } from './pages/Observabilidade'
 
 export default function App() {
   return (
@@ -76,6 +78,16 @@ export default function App() {
               }
             />
             <Route
+              path="inteligencia"
+              element={
+                <RequireModule module="estoque">
+                  <RequirePermission permission="stock.read">
+                    <InteligenciaPage />
+                  </RequirePermission>
+                </RequireModule>
+              }
+            />
+            <Route
               path="pdv"
               element={
                 <RequireModule module="pdv_servicos">
@@ -118,6 +130,14 @@ export default function App() {
               element={
                 <RequirePermission permission="audit.read">
                   <AuditoriaPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="observabilidade"
+              element={
+                <RequirePermission permission="observability.read">
+                  <ObservabilidadePage />
                 </RequirePermission>
               }
             />
