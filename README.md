@@ -20,7 +20,8 @@ Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / S
 │   ├── migrations/
 │   │   ├── 0001_schema.sql            # tabelas, enums, triggers, auditoria
 │   │   ├── 0002_rls.sql               # RLS por empresa/perfil + RPCs
-│   │   └── 0003_segments_modules.sql  # segmentos, módulos por empresa e PDV/Serviços
+│   │   ├── 0003_segments_modules.sql  # segmentos, módulos por empresa e PDV/Serviços
+│   │   └── 0004_branding_storage.sql  # identidade visual + bucket de mídia no Storage
 │   └── seed.sql              # dados de demonstração (opcional)
 ├── src/
 │   ├── lib/                  # supabase client, tipos, RBAC, formatação
@@ -42,6 +43,7 @@ Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / S
    - `supabase/migrations/0001_schema.sql`
    - `supabase/migrations/0002_rls.sql`
    - `supabase/migrations/0003_segments_modules.sql`
+   - `supabase/migrations/0004_branding_storage.sql`
    - (opcional) `supabase/seed.sql`
 3. Em **Project Settings → API**, copie a **Project URL** e a **anon public key**.
 
@@ -126,6 +128,7 @@ As permissões são aplicadas em **duas camadas**:
 |---|---|
 | `create_company(name, slug, segment, modules)` | Cria empresa com segmento e módulos iniciais e vincula o usuário autenticado como `admin`. |
 | `update_company_settings(company_id, segment, modules, name)` | Admin atualiza nome, segmento e módulos ativos (módulos não permitidos pelo segmento são removidos). |
+| `update_company_branding(company_id, logo_url, primary_color, secondary_color, accent_color, welcome_video_url)` | Admin salva logo vetorial, paleta de cores e vídeo de boas-vindas. |
 | `add_company_member(company_id, email, role)` | Admin adiciona um usuário já cadastrado pelo e-mail. |
 | `register_stock_movement(item_id, type, quantity, reason)` | Movimenta estoque de forma atômica (`entrada`, `saida`, `quebra`, `ajuste`). |
 
@@ -141,7 +144,7 @@ As permissões são aplicadas em **duas camadas**:
 | Painel Caldeira (só Alimentação) | `/caldeira` | `caldeira_production` |
 | Usuários | `/usuarios` | `company_members`, `profiles` |
 | Auditoria | `/auditoria` | `audit_logs` |
-| Configurações (Admin) | `/configuracoes` | `companies`, `company_modules` |
+| Configurações (Admin) | `/configuracoes` | `companies`, `company_modules`, `storage.objects` |
 
 ### Segmentos e módulos
 
@@ -149,6 +152,13 @@ As permissões são aplicadas em **duas camadas**:
 - A tabela `company_modules` guarda o estado de cada módulo por empresa (`estoque`, `requisicoes`, `checklists`, `pdv_servicos`, `lanchonete`, `caldeira`).
 - `lanchonete` e `caldeira` são permitidos apenas em `alimentacao` (validado no banco pelas funções `segment_allows_module` e `update_company_settings`).
 - Rótulos por segmento ficam centralizados em `src/lib/segments.ts`.
+
+### Identidade visual e mídia
+
+- Em **Configurações → Identidade visual**, o Admin envia o logotipo (SVG, PNG, JPG ou WebP, até 3 MB). SVGs são sanitizados; imagens bitmap são vetorizadas automaticamente para SVG (via `src/vendor/imagetracer.js`, carregado sob demanda) para não perder nitidez em nenhum tamanho.
+- As cores **primária, secundária e destaque** são extraídas da paleta do logotipo (`src/lib/branding.ts`) e aplicadas como variáveis CSS globais (`--brand-primary`, `--brand-secondary`, `--brand-accent` + variantes RGB) em todo o sistema, com possibilidade de ajuste manual.
+- O bucket público `company-assets` no **Supabase Storage** guarda os logos SVG e os vídeos de boas-vindas (até 50 MB). Leitura é pública (CDN) e a escrita é restrita ao Admin da empresa dona da pasta (`<company_id>/...`).
+- O vídeo de boas-vindas é exibido no dashboard da empresa.
 
 Detalhes da migração do legado em [`docs/MIGRACAO.md`](docs/MIGRACAO.md).
 

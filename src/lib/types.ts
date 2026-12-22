@@ -18,6 +18,11 @@ export interface Company {
   name: string
   slug: string
   segment: SegmentKey
+  logo_url: string | null
+  primary_color: string
+  secondary_color: string
+  accent_color: string
+  welcome_video_url: string | null
   created_at: string
 }
 

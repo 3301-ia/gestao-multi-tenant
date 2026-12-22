@@ -11,6 +11,7 @@ import type { Session, User } from '@supabase/supabase-js'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import type { Company, CompanyModule, Membership, Profile, Role } from '../lib/types'
 import type { ModuleKey } from '../lib/segments'
+import { applyBrandTheme } from '../lib/branding'
 
 interface AuthContextValue {
   session: Session | null
@@ -61,7 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
         supabase
           .from('company_members')
-          .select('company_id, user_id, role, company:companies(id, name, slug, segment, created_at)')
+          .select('company_id, user_id, role, company:companies(id, name, slug, segment, logo_url, primary_color, secondary_color, accent_color, welcome_video_url, created_at)')
           .eq('user_id', userId),
         supabase
           .from('company_modules')
@@ -149,6 +150,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const selectCompany = useCallback((companyId: string) => {
     setSelectedCompanyId(companyId)
   }, [])
+
+  const activeCompany =
+    memberships.find((m) => m.company_id === selectedCompanyId)?.company ?? null
+
+  useEffect(() => {
+    if (!activeCompany) {
+      applyBrandTheme(null)
+      return
+    }
+    applyBrandTheme({
+      primary: activeCompany.primary_color,
+      secondary: activeCompany.secondary_color,
+      accent: activeCompany.accent_color,
+    })
+  }, [
+    activeCompany?.id,
+    activeCompany?.primary_color,
+    activeCompany?.secondary_color,
+    activeCompany?.accent_color,
+  ])
 
   const refresh = useCallback(async () => {
     const { data } = await supabase.auth.getSession()

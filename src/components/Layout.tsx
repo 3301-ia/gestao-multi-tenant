@@ -138,13 +138,21 @@ export function Layout() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="3" y="3" width="7.5" height="7.5" rx="2" />
-              <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" />
-              <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" />
-              <path d="M17.25 13.5v7.5M13.5 17.25H21" />
-            </svg>
+          <span className={`brand-mark${company?.logo_url ? ' has-logo' : ''}`}>
+            {company?.logo_url ? (
+              <img
+                src={company.logo_url}
+                alt={`Logotipo de ${company.name}`}
+                className="brand-logo"
+              />
+            ) : (
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7.5" height="7.5" rx="2" />
+                <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" />
+                <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" />
+                <path d="M17.25 13.5v7.5M13.5 17.25H21" />
+              </svg>
+            )}
           </span>
           <div>
             <div className="brand-title">Gestão</div>

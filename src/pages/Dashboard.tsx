@@ -117,6 +117,23 @@ export function DashboardPage() {
 
       {error && <div className="alert error">{error}</div>}
 
+      {company.welcome_video_url && (
+        <div className="card welcome-card">
+          <h2>Boas-vindas</h2>
+          <p className="muted small" style={{ marginBottom: 12 }}>
+            Vídeo personalizado de {company.name}
+          </p>
+          <video
+            key={company.welcome_video_url}
+            className="welcome-video"
+            src={company.welcome_video_url}
+            controls
+            playsInline
+            preload="metadata"
+          />
+        </div>
+      )}
+
       {hasAnyCard ? (
         <div className="stat-grid">
           {showStock && (
