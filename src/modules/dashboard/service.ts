@@ -11,6 +11,15 @@ export interface DashboardStats {
   active_production: number
   open_pdv: number
   generated_at: string
+  // KPIs em tempo real do cruzamento Strype -> Totem -> Operação
+  today_revenue?: number
+  today_sales?: number
+  avg_ticket?: number
+  strype_available?: number
+  strype_pending?: number
+  totem_open?: number
+  totem_ready?: number
+  stock_turnover?: number
 }
 
 export async function getDashboardStats(companyId: string): Promise<DashboardStats> {

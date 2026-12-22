@@ -4,7 +4,7 @@ Base nova do sistema de gestão, com **Vite + React + TypeScript + Supabase**, a
 
 O sistema é **multi-segmento por empresa**: cada empresa escolhe seu segmento no onboarding (Alimentação/Restaurante, Salão/Estética, Comércio/Varejo ou Serviços/Geral) e quais módulos ficam ativos. A nomenclatura das telas se adapta ao segmento (ex.: "Insumos" na alimentação, "Produtos e materiais" no salão), e os módulos exclusivos de alimentação (**Lanchonete** e **Painel Caldeira**) só ficam disponíveis para empresas desse segmento.
 
-Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / Serviços** (comandas, atendimentos ou vendas), **Lanchonete** (alimentação), **Painel Caldeira** (alimentação), **Strype** (motor proprietário de pagamentos e liquidação), **Expedição** (logística integrada aos pagamentos), além de **Usuários**, **Auditoria** e **Configurações**.
+Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / Serviços** (comandas, atendimentos ou vendas), **Lanchonete** (alimentação), **Painel Caldeira** (alimentação), **Strype** (motor proprietário de pagamentos e liquidação), **Expedição** (logística integrada aos pagamentos), **Totem** (autoatendimento com cruzamento automático), além de **Usuários**, **Auditoria** e **Configurações**.
 
 ## Stack
 
@@ -23,7 +23,8 @@ Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / S
 │   │   ├── 0003_segments_modules.sql  # segmentos, módulos por empresa e PDV/Serviços
 │   │   ├── 0004_branding_storage.sql  # identidade visual + bucket de mídia no Storage
 │   │   ├── 0005_autonomy.sql          # realtime, criptografia, previsão, telemetria e índices
-│   │   └── 0006_strype_payments.sql   # Strype: contas, ledger imutável, split, repasses, eventos e logística
+│   │   ├── 0006_strype_payments.sql   # Strype: contas, ledger imutável, split, repasses, eventos e logística
+│   │   └── 0007_totem_self_service.sql # Totem + cruzamento Strype→Estoque→Operação→Retirada→Dashboard
 │   ├── functions/
 │   │   ├── ai-insights/               # Edge Function opcional de narrativa via LLM
 │   │   ├── _shared/strype/            # Orchestrator + Adapters (StrypeSandboxAdapter) + tipos
@@ -55,6 +56,7 @@ Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / S
    - `supabase/migrations/0004_branding_storage.sql`
    - `supabase/migrations/0005_autonomy.sql`
    - `supabase/migrations/0006_strype_payments.sql`
+   - `supabase/migrations/0007_totem_self_service.sql`
    - (opcional) `supabase/seed.sql`
 3. Em **Project Settings → API**, copie a **Project URL** e a **anon public key**.
 
@@ -128,6 +130,7 @@ on conflict (company_id, user_id) do update set role = 'admin';
 | Ver expedição | ✅ | ✅ | ✅ | ✅ |
 | Operar expedição (separação, despacho, entrega) | ✅ | ✅ | ✅ | — |
 | Gerenciar zonas de entrega | ✅ | ✅ | — | — |
+| Ver/operar fila do Totem | ✅ | ✅ | ✅ (operar) | ✅ (ler) |
 
 As permissões são aplicadas em **duas camadas**:
 
@@ -189,6 +192,8 @@ As permissões são aplicadas em **duas camadas**:
 | Strype (Painel Financeiro) | `/strype` | `strype_accounts`, `strype_transactions`, `strype_ledger`, `strype_splits`, `strype_payouts`, `strype_webhooks`, `strype_event_logs` |
 | Checkout Strype (público) | `/checkout/:token` | `strype_transactions` (via RPC), `strype_checkout_status` (Realtime) |
 | Expedição (Logística) | `/logistica` | `shipments`, `delivery_zones` |
+| Totem (público) | `/totem/:company_slug` | `totem_get_store`, `totem_create_order`, `totem_get_order` (RPC) |
+| Fila do Totem | `/totem-fila` | `totem_orders`, `totem_catalog`, `totem_settings` |
 | Configurações (Admin) | `/configuracoes` | `companies`, `company_modules`, `storage.objects` |
 
 ### Segmentos e módulos
@@ -328,3 +333,10 @@ supabase functions deploy strype-request-payout --no-verify-jwt
 ### Gatilho automático para Logística
 
 Quando uma transação muda para `approved`, um trigger cria a expedição em `shipments` com status **Pago**, resolve a zona de entrega pelo CEP (`delivery_zones`) e aplica a taxa correspondente. A tela **Expedição** (`/logistica`) avança o fluxo **Pago → Em Separação → Em Rota → Entregue**, dispara `logistics.order.dispatched` ao despachar e `logistics.order.delivered` na entrega. Estornos cancelam automaticamente a expedição vinculada.
+
+
+## Totem de autoatendimento
+
+Quiosque público full-screen (`#/totem/:company_slug`) com identidade visual dinâmica da empresa, catálogo multi-segmento com adicionais/observações, carrinho lateral e pagamento Strype (Pix QR + cartão sandbox). Ao aprovar, exibe a senha de retirada e reinicia sozinho. O detalhamento técnico está em [`docs/TOTEM.md`](docs/TOTEM.md).
+
+O cruzamento é 100% automático via trigger `totem_on_strype_approved` (0007): um pedido pago na Strype gera ledger/split/saldo (0006), baixa insumos do estoque com auditoria e alerta de mínimo, envia a ordem para a fila operacional do segmento (Cozinha/Lanchonete/Caldeira, Agenda/Serviços ou Expedição) como **Pago → Em Preparo**, e atualiza todos os KPIs do dashboard em tempo real via Realtime. O operador marca **Pronto** na **Fila do Totem** (`#/totem-fila`), o que libera a retirada ou o entregador na Logística. Estornos cancelam a ordem e devolvem o estoque.

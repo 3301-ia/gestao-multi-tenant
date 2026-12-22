@@ -24,6 +24,8 @@ import { ObservabilidadePage } from './pages/Observabilidade'
 import { StrypePage } from './pages/Strype'
 import { LogisticaPage } from './pages/Logistica'
 import { CheckoutPage } from './pages/Checkout'
+import { TotemPage } from './pages/Totem'
+import { TotemFilaPage } from './pages/TotemFila'
 
 export default function App() {
   return (
@@ -32,6 +34,7 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/checkout/:token" element={<CheckoutPage />} />
+          <Route path="/totem/:company_slug" element={<TotemPage />} />
           <Route
             path="/onboarding"
             element={
@@ -158,6 +161,14 @@ export default function App() {
               element={
                 <RequirePermission permission="logistics.read">
                   <LogisticaPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="totem-fila"
+              element={
+                <RequirePermission permission="pdv.read">
+                  <TotemFilaPage />
                 </RequirePermission>
               }
             />

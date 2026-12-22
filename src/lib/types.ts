@@ -553,3 +553,91 @@ export interface Shipment {
   created_at: string
   updated_at: string
 }
+
+// ---------------------------------------------------------------------------
+// Totem de autoatendimento (quiosque + cruzamento ponta a ponta)
+// ---------------------------------------------------------------------------
+export interface TotemAddon {
+  name: string
+  price: number
+}
+
+export interface TotemCatalogItem {
+  id: string
+  name: string
+  category: string | null
+  description: string | null
+  price: number
+  image_url: string | null
+  addons: TotemAddon[]
+  has_stock: boolean
+  allow_note: boolean
+  sort_order: number
+}
+
+export interface TotemStore {
+  company: {
+    id: string
+    name: string
+    slug: string
+    segment: string
+    logo_url: string | null
+    primary_color: string
+    secondary_color: string
+    accent_color: string
+    welcome_video_url: string | null
+  }
+  settings: {
+    auto_reset_seconds: number
+    welcome_title: string | null
+    welcome_subtitle: string | null
+    kiosk_mode: boolean
+  }
+  catalog: TotemCatalogItem[]
+}
+
+export interface TotemCartLine {
+  id: string
+  name: string
+  category: string | null
+  quantity: number
+  unit_price: number
+  addons: TotemAddon[]
+  note: string | null
+  stock_item_ids: string[]
+}
+
+export interface TotemOrder {
+  id: string
+  code: string
+  pickup_code: string
+  status: 'pago' | 'em_preparo' | 'pronto' | 'entregue' | 'cancelado'
+  fulfillment: 'retirada' | 'entrega'
+  total: number
+  items: TotemCartLine[]
+  operation: 'pdv' | 'lanchonete' | 'caldeira' | 'expedicao'
+  paid_at: string
+  ready_at: string | null
+  created_at: string
+  company: {
+    name: string
+    logo_url: string | null
+    primary_color: string
+    secondary_color: string
+    accent_color: string
+  }
+}
+
+export interface TotemQueueOrder {
+  id: string
+  code: string
+  pickup_code: string
+  status: TotemOrder['status']
+  fulfillment: TotemOrder['fulfillment']
+  total: number
+  customer_name: string | null
+  items: TotemCartLine[]
+  operation: TotemOrder['operation']
+  paid_at: string
+  ready_at: string | null
+}

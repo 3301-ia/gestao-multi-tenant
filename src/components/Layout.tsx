@@ -103,6 +103,13 @@ const ICONS = {
       <path d="m16 16 5 5" />
     </Icon>
   ),
+  totem: (
+    <Icon>
+      <rect x="6" y="2.5" width="12" height="19" rx="2" />
+      <path d="M9 6h6" />
+      <circle cx="12" cy="17.5" r="1.4" />
+    </Icon>
+  ),
   strype: (
     <Icon>
       <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
@@ -135,6 +142,7 @@ const NAV_ITEMS: {
   { to: '/inteligencia', label: 'Inteligência', icon: ICONS.intelligence, permission: 'stock.read', module: 'estoque' },
   { to: '/strype', label: 'Strype', icon: ICONS.strype, permission: 'finance.read' },
   { to: '/logistica', label: 'Expedição', icon: ICONS.logistics, permission: 'logistics.read' },
+  { to: '/totem-fila', label: 'Fila do Totem', icon: ICONS.totem, permission: 'pdv.read' },
   { to: '/pdv', label: 'PDV', icon: ICONS.pdv, permission: 'pdv.read', module: 'pdv_servicos', segmentLabel: true },
   { to: '/lanchonete', label: 'Lanchonete', icon: ICONS.lanchonete, permission: 'lanchonete.read', module: 'lanchonete' },
   { to: '/caldeira', label: 'Painel Caldeira', icon: ICONS.caldeira, permission: 'caldeira.read', module: 'caldeira' },

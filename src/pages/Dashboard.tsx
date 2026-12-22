@@ -78,7 +78,9 @@ export function DashboardPage() {
       'lanchonete_orders',
       'caldeira_production',
       'strype_accounts',
+      'strype_transactions',
       'shipments',
+      'totem_orders',
     ],
     onChange: () => {
       void load()
@@ -104,6 +106,29 @@ export function DashboardPage() {
       </div>
 
       {error && <div className="alert error">{error}</div>}
+
+      {showStrype && (
+        <div className="card totem-revenue-card">
+          <div>
+            <span className="stat-label">Faturamento de hoje</span>
+            <div className="totem-revenue-value">{formatCurrency(stats?.today_revenue ?? 0)}</div>
+            <span className="stat-hint">
+              {stats?.today_sales ?? 0} vendas · ticket médio {formatCurrency(stats?.avg_ticket ?? 0)}
+            </span>
+          </div>
+          <div className="totem-revenue-side">
+            <div>
+              <span className="stat-label">Giro de estoque</span>
+              <strong>{formatNumber(stats?.stock_turnover ?? 0, 2)}</strong>
+            </div>
+            <div>
+              <span className="stat-label">Pedidos em andamento</span>
+              <strong>{stats?.totem_open ?? 0}</strong>
+              {stats?.totem_ready ? <em className="badge badge-green">{stats.totem_ready} prontos</em> : null}
+            </div>
+          </div>
+        </div>
+      )}
 
       {company.welcome_video_url && (
         <div className="card welcome-card">
