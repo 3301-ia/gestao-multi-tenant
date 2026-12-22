@@ -4,7 +4,7 @@ import { can } from '../lib/rbac'
 import { errorMessage, formatCurrency, formatDateTime } from '../lib/format'
 import { useRealtimeRefresh } from '../lib/realtime'
 import { formatCep } from '../lib/pix'
-import type { DeliveryZone, Shipment, ShipmentStatus } from '../lib/types'
+import type { DeliveryZone, DropshipOrder, Shipment, ShipmentStatus } from '../lib/types'
 import {
   createZone,
   deleteZone,
@@ -14,6 +14,7 @@ import {
   updateShipmentStatus,
   updateZone,
 } from '../modules/logistica/service'
+import { listDropshipOrders, setDropshipTracking } from '../modules/sourcing/service'
 
 const COLUMNS: { status: ShipmentStatus; label: string; hint: string; accent: string }[] = [
   { status: 'pago', label: 'Pago', hint: 'aguardando separação', accent: 'badge-amber' },
@@ -26,6 +27,15 @@ const NEXT_ACTION: Partial<Record<ShipmentStatus, { next: ShipmentStatus; label:
   pago: { next: 'em_separacao', label: 'Iniciar separação' },
   em_separacao: { next: 'em_rota', label: 'Despachar' },
   em_rota: { next: 'entregue', label: 'Marcar entregue' },
+}
+
+const DROPSHIP_STATUS_LABEL: Record<string, string> = {
+  pending_purchase: 'Aguardando compra no fornecedor',
+  ordered_at_supplier: 'Comprado no fornecedor',
+  shipped: 'Enviado pelo fornecedor',
+  delivered: 'Entregue',
+  issue: 'Com problema',
+  cancelled: 'Cancelado',
 }
 
 const STATUS_BADGE: Record<ShipmentStatus, string> = {
@@ -43,6 +53,8 @@ export function LogisticaPage() {
 
   const [shipments, setShipments] = useState<Shipment[]>([])
   const [zones, setZones] = useState<DeliveryZone[]>([])
+  const [dropshipByTx, setDropshipByTx] = useState<Record<string, DropshipOrder>>({})
+  const [trackingDrafts, setTrackingDrafts] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -62,9 +74,21 @@ export function LogisticaPage() {
     if (!company) return
     try {
       setError(null)
-      const [s, z] = await Promise.all([listShipments(company.id), listZones(company.id)])
+      const [s, z, ds] = await Promise.all([
+        listShipments(company.id),
+        listZones(company.id),
+        listDropshipOrders(company.id).catch(() => [] as DropshipOrder[]),
+      ])
       setShipments(s)
       setZones(z)
+      const map: Record<string, DropshipOrder> = {}
+      const drafts: Record<string, string> = {}
+      for (const order of ds) {
+        map[order.transaction_id] = order
+        drafts[order.id] = order.tracking_code ?? ''
+      }
+      setDropshipByTx(map)
+      setTrackingDrafts((prev) => ({ ...drafts, ...prev }))
     } catch (e) {
       setError(errorMessage(e))
     } finally {
@@ -78,7 +102,7 @@ export function LogisticaPage() {
 
   useRealtimeRefresh({
     companyId: company?.id,
-    tables: ['shipments', 'delivery_zones', 'strype_transactions'],
+    tables: ['shipments', 'delivery_zones', 'strype_transactions', 'dropship_orders'],
     onChange: () => {
       void load()
     },
@@ -133,6 +157,25 @@ export function LogisticaPage() {
     try {
       await updateShipmentStatus(shipment.id, 'cancelado')
       flash(`Expedição ${shipment.code} cancelada.`)
+      await load()
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleSaveTracking(order: DropshipOrder) {
+    const code = (trackingDrafts[order.id] ?? '').trim()
+    if (!code) {
+      setError('Informe o código de rastreio.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      await setDropshipTracking(order.id, code, order.carrier)
+      flash(`Rastreio ${code} vinculado à expedição ${order.shipment_code ?? ''}.`)
       await load()
     } catch (e) {
       setError(errorMessage(e))
@@ -249,6 +292,9 @@ export function LogisticaPage() {
                 ) : (
                   grouped[col.status].map((ship) => {
                     const action = NEXT_ACTION[ship.status]
+                    const dropship = ship.transaction_id
+                      ? dropshipByTx[ship.transaction_id]
+                      : undefined
                     return (
                       <article key={ship.id} className="ship-card">
                         <div className="ship-head">
@@ -269,6 +315,62 @@ export function LogisticaPage() {
                             <span className="badge badge-gray">Sem zona</span>
                           )}
                         </div>
+                        {dropship && (
+                          <div className="ship-dropship">
+                            <div className="ship-dropship-head">
+                              <span className="badge badge-blue">Dropshipping</span>
+                              <span className="muted small">
+                                {dropship.supplier_name ?? 'Fornecedor'}
+                              </span>
+                            </div>
+                            <div className="muted small">
+                              {DROPSHIP_STATUS_LABEL[dropship.status] ?? dropship.status}
+                              {' · '}custo {formatCurrency(Number(dropship.cost_amount))}
+                              {' · '}lucro {formatCurrency(Number(dropship.profit_amount))}
+                            </div>
+                            {dropship.tracking_code && (
+                              <span className="badge badge-green">
+                                Rastreio {dropship.tracking_code}
+                              </span>
+                            )}
+                            {canOperate &&
+                              dropship.status !== 'delivered' &&
+                              dropship.status !== 'cancelled' && (
+                                <div className="ship-tracking">
+                                  <input
+                                    className="input"
+                                    placeholder="Código de rastreio"
+                                    value={trackingDrafts[dropship.id] ?? ''}
+                                    onChange={(e) =>
+                                      setTrackingDrafts((prev) => ({
+                                        ...prev,
+                                        [dropship.id]: e.target.value,
+                                      }))
+                                    }
+                                  />
+                                  <button
+                                    className="btn small ghost"
+                                    disabled={busy}
+                                    onClick={() => void handleSaveTracking(dropship)}
+                                  >
+                                    Salvar rastreio
+                                  </button>
+                                </div>
+                              )}
+                            {dropship.offer_url && (
+                              <div className="ship-dropship-actions">
+                                <a
+                                  className="btn small ghost"
+                                  href={dropship.offer_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  Abrir oferta do fornecedor
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        )}
                         <div className="muted small">
                           Pago em {formatDateTime(ship.created_at)}
                           {ship.dispatched_at ? ` · despachado ${formatDateTime(ship.dispatched_at)}` : ''}

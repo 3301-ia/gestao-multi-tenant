@@ -125,6 +125,19 @@ const ICONS = {
       <circle cx="17" cy="18" r="1.8" />
     </Icon>
   ),
+  sourcing: (
+    <Icon>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16 16 5 5" />
+      <path d="M8.5 11h5M11 8.5v5" />
+    </Icon>
+  ),
+  dropship: (
+    <Icon>
+      <path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z" />
+      <path d="M3.5 7.5 12 12l8.5-4.5M12 12v9" />
+    </Icon>
+  ),
 }
 
 const NAV_ITEMS: {
@@ -143,6 +156,8 @@ const NAV_ITEMS: {
   { to: '/strype', label: 'Strype', icon: ICONS.strype, permission: 'finance.read' },
   { to: '/logistica', label: 'Expedição', icon: ICONS.logistics, permission: 'logistics.read' },
   { to: '/totem-fila', label: 'Fila do Totem', icon: ICONS.totem, permission: 'pdv.read' },
+  { to: '/sourcing', label: 'Radar de Ofertas', icon: ICONS.sourcing, permission: 'sourcing.read' },
+  { to: '/dropshipping', label: 'Dropshipping', icon: ICONS.dropship, permission: 'dropship.read' },
   { to: '/pdv', label: 'PDV', icon: ICONS.pdv, permission: 'pdv.read', module: 'pdv_servicos', segmentLabel: true },
   { to: '/lanchonete', label: 'Lanchonete', icon: ICONS.lanchonete, permission: 'lanchonete.read', module: 'lanchonete' },
   { to: '/caldeira', label: 'Painel Caldeira', icon: ICONS.caldeira, permission: 'caldeira.read', module: 'caldeira' },

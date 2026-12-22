@@ -20,6 +20,9 @@ export interface DashboardStats {
   totem_open?: number
   totem_ready?: number
   stock_turnover?: number
+  supplier_payable?: number
+  dropship_open?: number
+  dropship_profit_today?: number
 }
 
 export async function getDashboardStats(companyId: string): Promise<DashboardStats> {

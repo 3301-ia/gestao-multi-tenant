@@ -573,6 +573,7 @@ export interface TotemCatalogItem {
   has_stock: boolean
   allow_note: boolean
   sort_order: number
+  fulfillment_type?: 'local' | 'dropshipping'
 }
 
 export interface TotemStore {
@@ -640,4 +641,117 @@ export interface TotemQueueOrder {
   operation: TotemOrder['operation']
   paid_at: string
   ready_at: string | null
+}
+
+
+// ---------------------------------------------------------------------------
+// Busca de Ofertas e Dropshipping (Sourcing)
+// ---------------------------------------------------------------------------
+export type SourcingOrigin = 'mercado_livre' | 'atacado' | 'manual'
+
+export interface SourcingOffer {
+  external_id: string
+  origin: SourcingOrigin
+  title: string
+  category?: string | null
+  image_url?: string | null
+  permalink?: string | null
+  sku?: string | null
+  cost_price: number
+  shipping_cost: number
+  free_shipping: boolean
+  seller_external_id?: string | null
+  seller_nickname?: string | null
+  seller_reputation?: number
+  available_quantity?: number | null
+  currency?: string
+  raw?: Record<string, unknown>
+  // campos calculados pelo motor de precificação
+  total_cost?: number
+  suggested_price?: number
+  fee_amount?: number
+  profit?: number
+  margin_percent?: number
+  roi_percent?: number
+}
+
+export interface SourcingSearchResult {
+  query: string
+  provider: string
+  fallback: boolean
+  fee_percent: number
+  margin_percent: number
+  sort: string
+  count: number
+  offers: SourcingOffer[]
+  generated_at: string
+}
+
+export interface SourcingSyncResult {
+  provider: string
+  fallback: boolean
+  checked: number
+  changed: number
+  repriced: number
+  alerts: number
+  paused: number
+  generated_at?: string
+}
+
+export interface ImportedOffer {
+  id: string
+  name: string
+  category: string | null
+  image_url: string | null
+  price: number
+  cost_price: number | null
+  markup_percent: number | null
+  auto_sync_price: boolean
+  active: boolean
+  sync_alert: string | null
+  sync_alert_at: string | null
+  last_price_sync_at: string | null
+  supplier_external_id: string | null
+  fulfillment_type: 'local' | 'dropshipping'
+}
+
+export type DropshipStatus =
+  | 'pending_purchase'
+  | 'ordered_at_supplier'
+  | 'shipped'
+  | 'delivered'
+  | 'issue'
+  | 'cancelled'
+
+export interface DropshipOrder {
+  id: string
+  company_id: string
+  transaction_id: string
+  shipment_id: string | null
+  shipment_code: string | null
+  shipment_status: string | null
+  supplier_id: string | null
+  supplier_name: string | null
+  supplier_external_id: string | null
+  offer_id: string | null
+  offer_url: string | null
+  item_name: string | null
+  quantity: number
+  cost_amount: number
+  sale_amount: number
+  fee_amount: number
+  profit_amount: number
+  status: DropshipStatus
+  tracking_code: string | null
+  carrier: string | null
+  customer_name: string | null
+  customer_phone: string | null
+  customer_cep: string | null
+  customer_address: string | null
+  notes: string | null
+  supplier_paid_at: string | null
+  ordered_at: string | null
+  shipped_at: string | null
+  delivered_at: string | null
+  created_at: string
 }

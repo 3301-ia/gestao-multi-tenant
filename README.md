@@ -4,7 +4,7 @@ Base nova do sistema de gestão, com **Vite + React + TypeScript + Supabase**, a
 
 O sistema é **multi-segmento por empresa**: cada empresa escolhe seu segmento no onboarding (Alimentação/Restaurante, Salão/Estética, Comércio/Varejo ou Serviços/Geral) e quais módulos ficam ativos. A nomenclatura das telas se adapta ao segmento (ex.: "Insumos" na alimentação, "Produtos e materiais" no salão), e os módulos exclusivos de alimentação (**Lanchonete** e **Painel Caldeira**) só ficam disponíveis para empresas desse segmento.
 
-Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / Serviços** (comandas, atendimentos ou vendas), **Lanchonete** (alimentação), **Painel Caldeira** (alimentação), **Strype** (motor proprietário de pagamentos e liquidação), **Expedição** (logística integrada aos pagamentos), **Totem** (autoatendimento com cruzamento automático), além de **Usuários**, **Auditoria** e **Configurações**.
+Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / Serviços** (comandas, atendimentos ou vendas), **Lanchonete** (alimentação), **Painel Caldeira** (alimentação), **Strype** (motor proprietário de pagamentos e liquidação), **Expedição** (logística integrada aos pagamentos), **Totem** (autoatendimento com cruzamento automático), **Radar de Ofertas** (sourcing) e **Dropshipping**, além de **Usuários**, **Auditoria** e **Configurações**.
 
 ## Stack
 
@@ -24,14 +24,18 @@ Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / S
 │   │   ├── 0004_branding_storage.sql  # identidade visual + bucket de mídia no Storage
 │   │   ├── 0005_autonomy.sql          # realtime, criptografia, previsão, telemetria e índices
 │   │   ├── 0006_strype_payments.sql   # Strype: contas, ledger imutável, split, repasses, eventos e logística
-│   │   └── 0007_totem_self_service.sql # Totem + cruzamento Strype→Estoque→Operação→Retirada→Dashboard
+│   │   ├── 0007_totem_self_service.sql # Totem + cruzamento Strype→Estoque→Operação→Retirada→Dashboard
+│   │   └── 0008_sourcing_dropshipping.sql # Sourcing + dropshipping + split triplo + logística
 │   ├── functions/
 │   │   ├── ai-insights/               # Edge Function opcional de narrativa via LLM
 │   │   ├── _shared/strype/            # Orchestrator + Adapters (StrypeSandboxAdapter) + tipos
 │   │   ├── strype-create-charge/      # Endpoint proprietário: cria cobrança / prepara checkout
 │   │   ├── strype-confirm-charge/     # Endpoint proprietário: aprova ou recusa cobrança
 │   │   ├── strype-refund/             # Endpoint proprietário: estorno com ledger reverso
-│   │   └── strype-request-payout/     # Endpoint proprietário: solicita repasse/saque
+│   │   ├── strype-request-payout/     # Endpoint proprietário: solicita repasse/saque
+│   │   ├── _shared/sourcing/          # Orchestrator + MercadoLivreAdapter/Sandbox + tipos
+│   │   ├── sourcing-search/           # Endpoint proprietário: busca ofertas ranqueadas por margem
+│   │   └── sourcing-sync-prices/      # Endpoint proprietário: revalida preços e pausa/alerta itens
 │   └── seed.sql              # dados de demonstração (opcional)
 ├── src/
 │   ├── lib/                  # supabase client, tipos, RBAC, formatação
@@ -57,6 +61,7 @@ Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / S
    - `supabase/migrations/0005_autonomy.sql`
    - `supabase/migrations/0006_strype_payments.sql`
    - `supabase/migrations/0007_totem_self_service.sql`
+   - `supabase/migrations/0008_sourcing_dropshipping.sql`
    - (opcional) `supabase/seed.sql`
 3. Em **Project Settings → API**, copie a **Project URL** e a **anon public key**.
 
@@ -131,6 +136,10 @@ on conflict (company_id, user_id) do update set role = 'admin';
 | Operar expedição (separação, despacho, entrega) | ✅ | ✅ | ✅ | — |
 | Gerenciar zonas de entrega | ✅ | ✅ | — | — |
 | Ver/operar fila do Totem | ✅ | ✅ | ✅ (operar) | ✅ (ler) |
+| Ver Radar de Ofertas | ✅ | ✅ | ✅ | ✅ |
+| Importar ofertas e sincronizar preços | ✅ | ✅ | — | — |
+| Ver/operar pedidos Dropshipping | ✅ | ✅ | ✅ (operar) | ✅ (ler) |
+| Pagar fornecedor (reserva supplier_payable) | ✅ | ✅ | — | — |
 
 As permissões são aplicadas em **duas camadas**:
 
@@ -194,6 +203,8 @@ As permissões são aplicadas em **duas camadas**:
 | Expedição (Logística) | `/logistica` | `shipments`, `delivery_zones` |
 | Totem (público) | `/totem/:company_slug` | `totem_get_store`, `totem_create_order`, `totem_get_order` (RPC) |
 | Fila do Totem | `/totem-fila` | `totem_orders`, `totem_catalog`, `totem_settings` |
+| Radar de Ofertas (Sourcing) | `/sourcing` | `suppliers`, `sourcing_offers`, `totem_catalog` (view `products`) |
+| Pedidos Dropshipping | `/dropshipping` | `dropship_orders`, `shipments` (via RPC) |
 | Configurações (Admin) | `/configuracoes` | `companies`, `company_modules`, `storage.objects` |
 
 ### Segmentos e módulos
@@ -340,3 +351,19 @@ Quando uma transação muda para `approved`, um trigger cria a expedição em `s
 Quiosque público full-screen (`#/totem/:company_slug`) com identidade visual dinâmica da empresa, catálogo multi-segmento com adicionais/observações, carrinho lateral e pagamento Strype (Pix QR + cartão sandbox). Ao aprovar, exibe a senha de retirada e reinicia sozinho. O detalhamento técnico está em [`docs/TOTEM.md`](docs/TOTEM.md).
 
 O cruzamento é 100% automático via trigger `totem_on_strype_approved` (0007): um pedido pago na Strype gera ledger/split/saldo (0006), baixa insumos do estoque com auditoria e alerta de mínimo, envia a ordem para a fila operacional do segmento (Cozinha/Lanchonete/Caldeira, Agenda/Serviços ou Expedição) como **Pago → Em Preparo**, e atualiza todos os KPIs do dashboard em tempo real via Realtime. O operador marca **Pronto** na **Fila do Totem** (`#/totem-fila`), o que libera a retirada ou o entregador na Logística. Estornos cancelam a ordem e devolvem o estoque.
+
+
+## Busca de Ofertas e Dropshipping
+
+Módulo de sourcing integrado à Strype, ao Totem/Catálogo e à Logística, 100% multi-tenant (`company_id` + RLS). Detalhes técnicos em [`docs/SOURCING.md`](docs/SOURCING.md).
+
+- **`0008_sourcing_dropshipping.sql`**: tabelas `suppliers` e `sourcing_offers` (origem, SKU/ID externo, custo, frete, reputação, link, última varredura); expansão do catálogo (`totem_catalog`, exposto também pela view `products`) com `fulfillment_type`, `supplier_id`, `supplier_external_id`, `cost_price`, `markup_percent`, `auto_sync_price`; tabela `dropship_orders` (transação Strype, expedição, fornecedor, custo travado, dados de entrega, status e rastreio); bucket `supplier_payable` no ledger e coluna `supplier_payable_balance` na conta Strype.
+- **Edge Functions**: `sourcing-search` (MercadoLivreAdapter com credenciais via Secret `MERCADOLIVRE_ACCESS_TOKEN` e fallback automático para `SandboxSourcingAdapter`) e `sourcing-sync-prices` (revalida custo/disponibilidade; repreça itens com `auto_sync_price` ou alerta/pausa quando a margem comprime).
+- **Split triplo automático**: ao aprovar uma transação com itens `dropshipping`, o gatilho `dropship_transactions_status` reserva o custo do fornecedor (`supplier_payable`), credita o lucro líquido à empresa (`company_pending`, liberado em D+N para `available`) e mantém a taxa da plataforma — sem dar baixa no estoque físico local. Cria `dropship_orders` e garante a expedição em `shipments` com a taxa da zona do CEP.
+- **Frontend**: **Radar de Ofertas** (`#/sourcing`) com busca, filtros (frete grátis, preço máximo, ordenação por margem/preço/reputação/custo), simulador de lucro em tempo real e botão **Importar para o Catálogo (1-Clique)** (publica no Totem e no Checkout Strype); **Pedidos Dropshipping** (`#/dropshipping`) com fila operacional, margem consolidada, rastreio e pagamento do fornecedor; a **Expedição** (`#/logistica`) exibe os pedidos dropshipping com acesso rápido à oferta e campo de rastreio.
+
+```bash
+supabase functions deploy sourcing-search --no-verify-jwt
+supabase functions deploy sourcing-sync-prices --no-verify-jwt
+# opcional: supabase secrets set MERCADOLIVRE_ACCESS_TOKEN=... SOURCING_PROVIDER=mercadolivre
+```

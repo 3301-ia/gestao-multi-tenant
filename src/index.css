@@ -2724,3 +2724,300 @@ textarea.input {
 .totem-revenue-side > div { display: grid; gap: 2px; }
 .totem-revenue-side strong { font-size: 22px; }
 .totem-revenue-side em { font-style: normal; font-size: 11px; justify-self: start; }
+
+/* ==========================================================================
+   SOURCING — Radar de Ofertas + Dropshipping
+   ========================================================================== */
+.sourcing-search {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.sourcing-search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.sourcing-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 18px;
+  align-items: end;
+}
+
+.sourcing-filters .field {
+  min-width: 190px;
+}
+
+.sourcing-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.sourcing-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand-primary);
+}
+
+.sourcing-result-meta {
+  margin: 0;
+}
+
+.sourcing-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.offer-card {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
+}
+
+.offer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.offer-head > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.offer-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.offer-seller {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 13px;
+}
+
+.offer-price-block {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(var(--brand-primary-rgb), 0.08);
+}
+
+.offer-price-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.offer-price {
+  font-size: 26px;
+  letter-spacing: -0.02em;
+  color: var(--gold);
+}
+
+.offer-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  font-size: 12px;
+}
+
+.offer-metrics > div {
+  display: grid;
+  gap: 2px;
+}
+
+.offer-metrics span {
+  color: var(--muted);
+}
+
+.offer-metrics strong {
+  font-size: 13px;
+}
+
+.offer-profit {
+  color: var(--green);
+}
+
+.offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.sourcing-imported {
+  margin-top: 4px;
+}
+
+.sourcing-imported-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.sourcing-imported-head h2 {
+  margin: 0 0 4px;
+}
+
+/* ---------- Painel de Pedidos Dropshipping ---------- */
+.dropship-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.dropship-stat {
+  display: grid;
+  gap: 4px;
+}
+
+.dropship-stat strong {
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+
+.dropship-profit {
+  color: var(--green);
+}
+
+.dropship-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: 16px;
+}
+
+.dropship-card {
+  display: grid;
+  gap: 12px;
+}
+
+.dropship-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.dropship-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dropship-money {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+
+.dropship-money > div {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.dropship-money span {
+  color: var(--muted);
+}
+
+.dropship-money strong {
+  font-size: 13px;
+}
+
+.dropship-customer {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.dropship-tracking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dropship-tracking .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.dropship-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---------- Expedição: bloco de dropshipping no card ---------- */
+.ship-dropship {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(var(--brand-primary-rgb), 0.07);
+  border: 1px dashed var(--border-strong);
+}
+
+.ship-dropship-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ship-tracking {
+  display: flex;
+  gap: 6px;
+}
+
+.ship-tracking .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ship-dropship-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 760px) {
+  .sourcing-search-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dropship-money {
+    grid-template-columns: 1fr 1fr;
+  }
+  .dropship-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

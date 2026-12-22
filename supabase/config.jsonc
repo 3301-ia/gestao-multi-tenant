@@ -456,7 +456,9 @@
     "strype-create-charge": { "verify_jwt": false },
     "strype-confirm-charge": { "verify_jwt": false },
     "strype-refund": { "verify_jwt": false },
-    "strype-request-payout": { "verify_jwt": false }
+    "strype-request-payout": { "verify_jwt": false },
+    "sourcing-search": { "verify_jwt": false },
+    "sourcing-sync-prices": { "verify_jwt": false }
   },
 
   "edge_runtime": {

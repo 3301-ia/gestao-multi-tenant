@@ -81,3 +81,42 @@ where not exists (select 1 from public.totem_catalog where company_id='11111111-
 insert into public.totem_catalog (company_id, name, category, description, price, source_type, sort_order)
 select '11111111-1111-1111-1111-111111111111', 'Milkshake', 'Bebidas', 'Chocolate ou baunilha', 21.00, 'lanchonete', 4
 where not exists (select 1 from public.totem_catalog where company_id='11111111-1111-1111-1111-111111111111' and name='Milkshake');
+
+-- Fornecedor + oferta dropshipping de demonstração (Radar de Ofertas / Totem)
+insert into public.suppliers (company_id, name, origin, external_seller_id, reputation_score, reputation_level, website_url)
+select '11111111-1111-1111-1111-111111111111', 'Fornecedor Demo (Mercado Livre)', 'mercado_livre', 'SELLERDEMO01', 92, 'green', 'https://www.mercadolivre.com.br'
+where not exists (
+  select 1 from public.suppliers
+  where company_id = '11111111-1111-1111-1111-111111111111' and origin = 'mercado_livre' and external_seller_id = 'SELLERDEMO01'
+);
+
+insert into public.sourcing_offers (
+  company_id, supplier_id, origin, external_id, sku, title, category, permalink,
+  cost_price, shipping_cost, free_shipping, seller_nickname, seller_reputation,
+  available_quantity, active, raw
+)
+select '11111111-1111-1111-1111-111111111111', s.id, 'mercado_livre', 'MLB-DEMO-001', 'SKU-DEMO-01',
+  'Caneca térmica personalizada', 'Casa', 'https://produto.mercadolivre.com.br/MLB-DEMO-001',
+  32.00, 9.90, false, 'Fornecedor Demo', 92, 40, true, '{"demo":true}'::jsonb
+from public.suppliers s
+where s.company_id = '11111111-1111-1111-1111-111111111111' and s.external_seller_id = 'SELLERDEMO01'
+  and not exists (
+    select 1 from public.sourcing_offers
+    where company_id = '11111111-1111-1111-1111-111111111111' and external_id = 'MLB-DEMO-001'
+  );
+
+insert into public.totem_catalog (
+  company_id, source_type, name, category, description, price, fulfillment_type,
+  supplier_id, supplier_external_id, sourcing_offer_id, cost_price, markup_percent,
+  auto_sync_price, active, sort_order, last_price_sync_at
+)
+select '11111111-1111-1111-1111-111111111111', 'manual', 'Caneca térmica personalizada', 'Casa',
+  'Produto dropshipping de demonstração (o fornecedor envia ao cliente)', 76.17, 'dropshipping',
+  s.id, 'MLB-DEMO-001', o.id, 41.90, 40, false, true, 100, now()
+from public.suppliers s, public.sourcing_offers o
+where s.company_id = '11111111-1111-1111-1111-111111111111' and s.external_seller_id = 'SELLERDEMO01'
+  and o.company_id = '11111111-1111-1111-1111-111111111111' and o.external_id = 'MLB-DEMO-001'
+  and not exists (
+    select 1 from public.totem_catalog
+    where company_id = '11111111-1111-1111-1111-111111111111' and supplier_external_id = 'MLB-DEMO-001'
+  );

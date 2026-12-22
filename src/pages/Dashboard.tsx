@@ -81,6 +81,7 @@ export function DashboardPage() {
       'strype_transactions',
       'shipments',
       'totem_orders',
+      'dropship_orders',
     ],
     onChange: () => {
       void load()
@@ -125,6 +126,15 @@ export function DashboardPage() {
               <span className="stat-label">Pedidos em andamento</span>
               <strong>{stats?.totem_open ?? 0}</strong>
               {stats?.totem_ready ? <em className="badge badge-green">{stats.totem_ready} prontos</em> : null}
+            </div>
+            <div>
+              <span className="stat-label">Dropshipping</span>
+              <strong>{stats?.dropship_open ?? 0}</strong>
+              {stats?.supplier_payable ? (
+                <em className="badge badge-amber">
+                  fornecedor {formatCurrency(Number(stats.supplier_payable))}
+                </em>
+              ) : null}
             </div>
           </div>
         </div>

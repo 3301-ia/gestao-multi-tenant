@@ -26,6 +26,8 @@ import { LogisticaPage } from './pages/Logistica'
 import { CheckoutPage } from './pages/Checkout'
 import { TotemPage } from './pages/Totem'
 import { TotemFilaPage } from './pages/TotemFila'
+import { SourcingPage } from './pages/Sourcing'
+import { DropshippingPage } from './pages/Dropshipping'
 
 export default function App() {
   return (
@@ -169,6 +171,22 @@ export default function App() {
               element={
                 <RequirePermission permission="pdv.read">
                   <TotemFilaPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="sourcing"
+              element={
+                <RequirePermission permission="sourcing.read">
+                  <SourcingPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="dropshipping"
+              element={
+                <RequirePermission permission="dropship.read">
+                  <DropshippingPage />
                 </RequirePermission>
               }
             />
