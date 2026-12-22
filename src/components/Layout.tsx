@@ -1,17 +1,101 @@
+import type { ReactNode } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { can, ROLE_LABELS, type Permission } from '../lib/rbac'
 
-const NAV_ITEMS: { to: string; label: string; icon: string; permission?: Permission }[] = [
-  { to: '/', label: 'Dashboard', icon: '📊' },
-  { to: '/estoque', label: 'Estoque', icon: '📦', permission: 'stock.read' },
-  { to: '/requisicoes', label: 'Requisições', icon: '📝', permission: 'requisition.read' },
-  { to: '/checklists', label: 'Checklists', icon: '✅', permission: 'checklist.read' },
-  { to: '/lanchonete', label: 'Lanchonete', icon: '🍔', permission: 'lanchonete.read' },
-  { to: '/caldeira', label: 'Painel Caldeira', icon: '🔥', permission: 'caldeira.read' },
-  { to: '/usuarios', label: 'Usuários', icon: '👥', permission: 'users.manage' },
-  { to: '/auditoria', label: 'Auditoria', icon: '🔍', permission: 'audit.read' },
+function Icon({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  )
+}
+
+const ICONS = {
+  dashboard: (
+    <Icon>
+      <rect x="3" y="3" width="7" height="9" rx="1.5" />
+      <rect x="14" y="3" width="7" height="5" rx="1.5" />
+      <rect x="14" y="12" width="7" height="9" rx="1.5" />
+      <rect x="3" y="16" width="7" height="5" rx="1.5" />
+    </Icon>
+  ),
+  stock: (
+    <Icon>
+      <path d="M21 8.5 12 3 3 8.5v7L12 21l9-5.5v-7Z" />
+      <path d="M3 8.5 12 14l9-5.5" />
+      <path d="M12 14v7" />
+    </Icon>
+  ),
+  requisition: (
+    <Icon>
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z" />
+      <path d="M14 3v6h6" />
+      <path d="M8 13h8M8 17h5" />
+    </Icon>
+  ),
+  checklist: (
+    <Icon>
+      <rect x="3" y="4" width="18" height="17" rx="2.5" />
+      <path d="m8 12 2.5 2.5L16 9" />
+    </Icon>
+  ),
+  lanchonete: (
+    <Icon>
+      <path d="M4 10h16a8 8 0 0 0-16 0Z" />
+      <path d="M3 14h18" />
+      <path d="M5 17h14a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3Z" />
+    </Icon>
+  ),
+  caldeira: (
+    <Icon>
+      <path d="M12 3c.6 3.2-2.5 4.4-2.5 7.5A2.5 2.5 0 0 0 12 13a2.5 2.5 0 0 0 2.5-2.5C14.5 7.4 11.4 6.2 12 3Z" />
+      <path d="M8.5 13.5C7 15 6 16.6 6 18a6 6 0 0 0 12 0c0-1.4-1-3-2.5-4.5" />
+    </Icon>
+  ),
+  users: (
+    <Icon>
+      <circle cx="9" cy="8" r="3.2" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+      <path d="M16 5.2a3.2 3.2 0 0 1 0 6.1" />
+      <path d="M17.5 14.4A6.5 6.5 0 0 1 21.5 20" />
+    </Icon>
+  ),
+  audit: (
+    <Icon>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16 16 5 5" />
+    </Icon>
+  ),
+}
+
+const NAV_ITEMS: { to: string; label: string; icon: ReactNode; permission?: Permission }[] = [
+  { to: '/', label: 'Dashboard', icon: ICONS.dashboard },
+  { to: '/estoque', label: 'Estoque', icon: ICONS.stock, permission: 'stock.read' },
+  { to: '/requisicoes', label: 'Requisições', icon: ICONS.requisition, permission: 'requisition.read' },
+  { to: '/checklists', label: 'Checklists', icon: ICONS.checklist, permission: 'checklist.read' },
+  { to: '/lanchonete', label: 'Lanchonete', icon: ICONS.lanchonete, permission: 'lanchonete.read' },
+  { to: '/caldeira', label: 'Painel Caldeira', icon: ICONS.caldeira, permission: 'caldeira.read' },
+  { to: '/usuarios', label: 'Usuários', icon: ICONS.users, permission: 'users.manage' },
+  { to: '/auditoria', label: 'Auditoria', icon: ICONS.audit, permission: 'audit.read' },
 ]
+
+function initials(value: string) {
+  const parts = value.trim().split(/[\s@._-]+/).filter(Boolean)
+  const first = parts[0]?.[0] ?? '?'
+  const second = parts.length > 1 ? parts[1]?.[0] : parts[0]?.[1]
+  return `${first}${second ?? ''}`.toUpperCase()
+}
 
 export function Layout() {
   const { company, role, profile, user, memberships, selectCompany, signOut } = useAuth()
@@ -28,7 +112,12 @@ export function Layout() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark">◆</span>
+          <span className="brand-mark">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 3c.6 3.2-2.5 4.4-2.5 7.5A2.5 2.5 0 0 0 12 13a2.5 2.5 0 0 0 2.5-2.5C14.5 7.4 11.4 6.2 12 3Z" />
+              <path d="M8.5 13.5C7 15 6 16.6 6 18a6 6 0 0 0 12 0c0-1.4-1-3-2.5-4.5" />
+            </svg>
+          </span>
           <div>
             <div className="brand-title">Gestão</div>
             <div className="brand-sub">multi-tenant</div>
@@ -44,7 +133,7 @@ export function Layout() {
               className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
             >
               <span className="nav-icon">{item.icon}</span>
-              {item.label}
+              <span className="nav-label">{item.label}</span>
             </NavLink>
           ))}
         </nav>
@@ -79,7 +168,10 @@ export function Layout() {
           </div>
 
           <div className="user-box">
-            <span className="muted small">{profile?.full_name || user?.email}</span>
+            <span className="avatar" aria-hidden="true">
+              {initials(profile?.full_name || user?.email || '?')}
+            </span>
+            <span className="muted small user-name">{profile?.full_name || user?.email}</span>
             <button className="btn ghost" onClick={handleSignOut}>
               Sair
             </button>

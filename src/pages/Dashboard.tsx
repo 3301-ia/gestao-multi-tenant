@@ -72,7 +72,7 @@ export function DashboardPage() {
     <div>
       <div className="page-head">
         <div>
-          <h1>Olá{profile?.full_name ? `, ${profile.full_name.split(' ')[0]}` : ''} 👋</h1>
+          <h1>Olá{profile?.full_name ? `, ${profile.full_name.split(' ')[0]}` : ''}</h1>
           <p className="muted">
             Empresa <strong>{company.name}</strong> · Perfil{' '}
             <strong>{role ? ROLE_LABELS[role] : '—'}</strong>
