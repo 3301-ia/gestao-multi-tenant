@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { can } from '../lib/rbac'
 import { errorMessage, formatNumber } from '../lib/format'
+import { getSegment } from '../lib/segments'
 import type { MovementType, StockItem } from '../lib/types'
 import {
   createStockItem,
@@ -19,6 +20,7 @@ const MOVEMENT_LABELS: Record<MovementType, string> = {
 
 export function EstoquePage() {
   const { company, role } = useAuth()
+  const labels = getSegment(company?.segment).labels
   const canWrite = can(role, 'stock.write')
   const canMove = can(role, 'stock.move')
 
@@ -102,7 +104,7 @@ export function EstoquePage() {
   }
 
   async function handleDelete(item: StockItem) {
-    if (!window.confirm(`Excluir o item "${item.name}"?`)) return
+    if (!window.confirm(`Excluir "${item.name}"?`)) return
     try {
       await deleteStockItem(item.id)
       await load()
@@ -116,7 +118,7 @@ export function EstoquePage() {
       <div className="page-head">
         <div>
           <h1>Estoque</h1>
-          <p className="muted">Controle de insumos, saldos e movimentações.</p>
+          <p className="muted">{labels.stockSubtitle}</p>
         </div>
       </div>
 
@@ -127,7 +129,7 @@ export function EstoquePage() {
           <h2>Movimentar estoque</h2>
           <form className="form row-form" onSubmit={handleMovement}>
             <label className="field">
-              <span>Item</span>
+              <span>{labels.item}</span>
               <select
                 className="input"
                 value={mov.itemId}
@@ -174,7 +176,7 @@ export function EstoquePage() {
                 className="input"
                 value={mov.reason}
                 onChange={(e) => setMov({ ...mov, reason: e.target.value })}
-                placeholder="Ex.: compra, consumo, perda…"
+                placeholder={labels.movementReasonPlaceholder}
               />
             </label>
             <button className="btn primary" disabled={busy}>
@@ -186,7 +188,7 @@ export function EstoquePage() {
 
       {canWrite && (
         <div className="card" style={{ marginBottom: 20 }}>
-          <h2>Novo item</h2>
+          <h2>Novo {labels.item.toLowerCase()}</h2>
           <form className="form row-form" onSubmit={handleCreate}>
             <label className="field" style={{ flex: 2 }}>
               <span>Nome</span>
@@ -195,7 +197,7 @@ export function EstoquePage() {
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 required
-                placeholder="Ex.: Filé mignon"
+                placeholder={labels.itemPlaceholder}
               />
             </label>
             <label className="field">
@@ -213,7 +215,7 @@ export function EstoquePage() {
                 className="input"
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
-                placeholder="Carnes…"
+                placeholder={labels.categoryPlaceholder}
               />
             </label>
             <label className="field">
@@ -246,17 +248,17 @@ export function EstoquePage() {
       )}
 
       <div className="card">
-        <h2>Itens cadastrados</h2>
+        <h2>{labels.items} cadastrados</h2>
         {loading ? (
           <p className="muted">Carregando…</p>
         ) : items.length === 0 ? (
-          <p className="muted">Nenhum item cadastrado ainda.</p>
+          <p className="muted">Nenhum {labels.item.toLowerCase()} cadastrado ainda.</p>
         ) : (
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
-                  <th>Item</th>
+                  <th>{labels.item}</th>
                   <th>Categoria</th>
                   <th>Saldo atual</th>
                   <th>Mínimo</th>

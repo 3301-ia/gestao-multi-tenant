@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { can, ROLE_LABELS, type Permission } from '../lib/rbac'
+import { getSegment, moduleLabel, type ModuleKey } from '../lib/segments'
 
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -63,6 +64,18 @@ const ICONS = {
       <path d="M8.5 13.5C7 15 6 16.6 6 18a6 6 0 0 0 12 0c0-1.4-1-3-2.5-4.5" />
     </Icon>
   ),
+  pdv: (
+    <Icon>
+      <path d="M5 7h14l-1.2 12.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8L5 7Z" />
+      <path d="M9 7a3 3 0 0 1 6 0" />
+    </Icon>
+  ),
+  settings: (
+    <Icon>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+    </Icon>
+  ),
   users: (
     <Icon>
       <circle cx="9" cy="8" r="3.2" />
@@ -79,15 +92,23 @@ const ICONS = {
   ),
 }
 
-const NAV_ITEMS: { to: string; label: string; icon: ReactNode; permission?: Permission }[] = [
+const NAV_ITEMS: {
+  to: string
+  label: string
+  icon: ReactNode
+  permission?: Permission
+  module?: ModuleKey
+}[] = [
   { to: '/', label: 'Dashboard', icon: ICONS.dashboard },
-  { to: '/estoque', label: 'Estoque', icon: ICONS.stock, permission: 'stock.read' },
-  { to: '/requisicoes', label: 'Requisições', icon: ICONS.requisition, permission: 'requisition.read' },
-  { to: '/checklists', label: 'Checklists', icon: ICONS.checklist, permission: 'checklist.read' },
-  { to: '/lanchonete', label: 'Lanchonete', icon: ICONS.lanchonete, permission: 'lanchonete.read' },
-  { to: '/caldeira', label: 'Painel Caldeira', icon: ICONS.caldeira, permission: 'caldeira.read' },
+  { to: '/estoque', label: 'Estoque', icon: ICONS.stock, permission: 'stock.read', module: 'estoque' },
+  { to: '/requisicoes', label: 'Requisições', icon: ICONS.requisition, permission: 'requisition.read', module: 'requisicoes' },
+  { to: '/checklists', label: 'Checklists', icon: ICONS.checklist, permission: 'checklist.read', module: 'checklists' },
+  { to: '/pdv', label: 'PDV', icon: ICONS.pdv, permission: 'pdv.read', module: 'pdv_servicos' },
+  { to: '/lanchonete', label: 'Lanchonete', icon: ICONS.lanchonete, permission: 'lanchonete.read', module: 'lanchonete' },
+  { to: '/caldeira', label: 'Painel Caldeira', icon: ICONS.caldeira, permission: 'caldeira.read', module: 'caldeira' },
   { to: '/usuarios', label: 'Usuários', icon: ICONS.users, permission: 'users.manage' },
   { to: '/auditoria', label: 'Auditoria', icon: ICONS.audit, permission: 'audit.read' },
+  { to: '/configuracoes', label: 'Configurações', icon: ICONS.settings, permission: 'company.manage' },
 ]
 
 function initials(value: string) {
@@ -98,10 +119,15 @@ function initials(value: string) {
 }
 
 export function Layout() {
-  const { company, role, profile, user, memberships, selectCompany, signOut } = useAuth()
+  const { company, role, profile, user, memberships, selectCompany, signOut, hasModule } = useAuth()
   const navigate = useNavigate()
+  const segment = getSegment(company?.segment)
 
-  const visibleNav = NAV_ITEMS.filter((item) => !item.permission || can(role, item.permission))
+  const visibleNav = NAV_ITEMS.filter(
+    (item) =>
+      (!item.permission || can(role, item.permission)) &&
+      (!item.module || hasModule(item.module)),
+  )
 
   async function handleSignOut() {
     await signOut()
@@ -114,13 +140,15 @@ export function Layout() {
         <div className="brand">
           <span className="brand-mark">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12 3c.6 3.2-2.5 4.4-2.5 7.5A2.5 2.5 0 0 0 12 13a2.5 2.5 0 0 0 2.5-2.5C14.5 7.4 11.4 6.2 12 3Z" />
-              <path d="M8.5 13.5C7 15 6 16.6 6 18a6 6 0 0 0 12 0c0-1.4-1-3-2.5-4.5" />
+              <rect x="3" y="3" width="7.5" height="7.5" rx="2" />
+              <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" />
+              <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" />
+              <path d="M17.25 13.5v7.5M13.5 17.25H21" />
             </svg>
           </span>
           <div>
             <div className="brand-title">Gestão</div>
-            <div className="brand-sub">multi-tenant</div>
+            <div className="brand-sub">multi-segmento</div>
           </div>
         </div>
 
@@ -133,12 +161,15 @@ export function Layout() {
               className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
             >
               <span className="nav-icon">{item.icon}</span>
-              <span className="nav-label">{item.label}</span>
+              <span className="nav-label">
+                {item.module ? moduleLabel(item.module, company?.segment) : item.label}
+              </span>
             </NavLink>
           ))}
         </nav>
 
         <div className="sidebar-footer">
+          <div className="sidebar-segment">{segment.label}</div>
           <div className="muted small">Perfil</div>
           <div className={`role-badge role-${role ?? 'none'}`}>
             {role ? ROLE_LABELS[role] : '—'}
@@ -163,7 +194,10 @@ export function Layout() {
                 ))}
               </select>
             ) : (
-              <strong>{company?.name ?? 'Sem empresa'}</strong>
+              <div className="company-name-box">
+                <strong>{company?.name ?? 'Sem empresa'}</strong>
+                <span className="muted small">{segment.label}</span>
+              </div>
             )}
           </div>
 

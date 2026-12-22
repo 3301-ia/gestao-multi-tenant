@@ -28,6 +28,9 @@ export type Permission =
   | 'checklist.read'
   | 'checklist.manage'
   | 'checklist.execute'
+  | 'pdv.read'
+  | 'pdv.sell'
+  | 'pdv.manage'
   | 'lanchonete.read'
   | 'lanchonete.sell'
   | 'lanchonete.manage'
@@ -46,6 +49,9 @@ const GESTOR_PERMISSIONS: Permission[] = [
   'checklist.read',
   'checklist.manage',
   'checklist.execute',
+  'pdv.read',
+  'pdv.sell',
+  'pdv.manage',
   'lanchonete.read',
   'lanchonete.sell',
   'lanchonete.manage',
@@ -62,6 +68,8 @@ const OPERADOR_PERMISSIONS: Permission[] = [
   'requisition.create',
   'checklist.read',
   'checklist.execute',
+  'pdv.read',
+  'pdv.sell',
   'lanchonete.read',
   'lanchonete.sell',
   'caldeira.read',
@@ -72,6 +80,7 @@ const AUDITOR_PERMISSIONS: Permission[] = [
   'stock.read',
   'requisition.read',
   'checklist.read',
+  'pdv.read',
   'lanchonete.read',
   'caldeira.read',
   'audit.read',

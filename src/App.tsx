@@ -1,17 +1,24 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { Layout } from './components/Layout'
-import { RequireAuth, RequireCompany, RequirePermission } from './components/ProtectedRoute'
+import {
+  RequireAuth,
+  RequireCompany,
+  RequireModule,
+  RequirePermission,
+} from './components/ProtectedRoute'
 import { LoginPage } from './pages/Login'
 import { OnboardingPage } from './pages/Onboarding'
 import { DashboardPage } from './pages/Dashboard'
 import { EstoquePage } from './pages/Estoque'
 import { RequisicaoPage } from './pages/Requisicao'
 import { ChecklistPage } from './pages/Checklist'
+import { PdvPage } from './pages/Pdv'
 import { LanchonetePage } from './pages/Lanchonete'
 import { CaldeiraPage } from './pages/Caldeira'
 import { UsuariosPage } from './pages/Usuarios'
 import { AuditoriaPage } from './pages/Auditoria'
+import { ConfiguracoesPage } from './pages/Configuracoes'
 
 export default function App() {
   return (
@@ -41,41 +48,61 @@ export default function App() {
             <Route
               path="estoque"
               element={
-                <RequirePermission permission="stock.read">
-                  <EstoquePage />
-                </RequirePermission>
+                <RequireModule module="estoque">
+                  <RequirePermission permission="stock.read">
+                    <EstoquePage />
+                  </RequirePermission>
+                </RequireModule>
               }
             />
             <Route
               path="requisicoes"
               element={
-                <RequirePermission permission="requisition.read">
-                  <RequisicaoPage />
-                </RequirePermission>
+                <RequireModule module="requisicoes">
+                  <RequirePermission permission="requisition.read">
+                    <RequisicaoPage />
+                  </RequirePermission>
+                </RequireModule>
               }
             />
             <Route
               path="checklists"
               element={
-                <RequirePermission permission="checklist.read">
-                  <ChecklistPage />
-                </RequirePermission>
+                <RequireModule module="checklists">
+                  <RequirePermission permission="checklist.read">
+                    <ChecklistPage />
+                  </RequirePermission>
+                </RequireModule>
+              }
+            />
+            <Route
+              path="pdv"
+              element={
+                <RequireModule module="pdv_servicos">
+                  <RequirePermission permission="pdv.read">
+                    <PdvPage />
+                  </RequirePermission>
+                </RequireModule>
               }
             />
             <Route
               path="lanchonete"
               element={
-                <RequirePermission permission="lanchonete.read">
-                  <LanchonetePage />
-                </RequirePermission>
+                <RequireModule module="lanchonete">
+                  <RequirePermission permission="lanchonete.read">
+                    <LanchonetePage />
+                  </RequirePermission>
+                </RequireModule>
               }
             />
             <Route
               path="caldeira"
               element={
-                <RequirePermission permission="caldeira.read">
-                  <CaldeiraPage />
-                </RequirePermission>
+                <RequireModule module="caldeira">
+                  <RequirePermission permission="caldeira.read">
+                    <CaldeiraPage />
+                  </RequirePermission>
+                </RequireModule>
               }
             />
             <Route
@@ -91,6 +118,14 @@ export default function App() {
               element={
                 <RequirePermission permission="audit.read">
                   <AuditoriaPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="configuracoes"
+              element={
+                <RequirePermission permission="company.manage">
+                  <ConfiguracoesPage />
                 </RequirePermission>
               }
             />

@@ -1,8 +1,10 @@
-# Gestão Multi-Tenant — Homerito / Caldeira Gourmet
+# Gestão Multi-Tenant — Multi-Segmento
 
 Base nova do sistema de gestão, com **Vite + React + TypeScript + Supabase**, autenticação real, isolamento de dados por empresa via **Row Level Security (RLS)** e controle de acesso efetivo por perfil (**Admin, Gestor, Operador e Auditor**).
 
-Os módulos legados (**Estoque, Requisição, Checklist, Lanchonete e Painel Caldeira**) foram reescritos dentro desta arquitetura modular, sem dependência de `legacy/`, de banco em arquivo local (`database.json`) ou de seleção manual de operador.
+O sistema é **multi-segmento por empresa**: cada empresa escolhe seu segmento no onboarding (Alimentação/Restaurante, Salão/Estética, Comércio/Varejo ou Serviços/Geral) e quais módulos ficam ativos. A nomenclatura das telas se adapta ao segmento (ex.: "Insumos" na alimentação, "Produtos e materiais" no salão), e os módulos exclusivos de alimentação (**Lanchonete** e **Painel Caldeira**) só ficam disponíveis para empresas desse segmento.
+
+Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / Serviços** (comandas, atendimentos ou vendas), **Lanchonete** (alimentação), **Painel Caldeira** (alimentação), além de **Usuários**, **Auditoria** e **Configurações**.
 
 ## Stack
 
@@ -16,8 +18,9 @@ Os módulos legados (**Estoque, Requisição, Checklist, Lanchonete e Painel Cal
 .
 ├── supabase/
 │   ├── migrations/
-│   │   ├── 0001_schema.sql   # tabelas, enums, triggers, auditoria
-│   │   └── 0002_rls.sql      # RLS por empresa/perfil + RPCs
+│   │   ├── 0001_schema.sql            # tabelas, enums, triggers, auditoria
+│   │   ├── 0002_rls.sql               # RLS por empresa/perfil + RPCs
+│   │   └── 0003_segments_modules.sql  # segmentos, módulos por empresa e PDV/Serviços
 │   └── seed.sql              # dados de demonstração (opcional)
 ├── src/
 │   ├── lib/                  # supabase client, tipos, RBAC, formatação
@@ -38,6 +41,7 @@ Os módulos legados (**Estoque, Requisição, Checklist, Lanchonete e Painel Cal
 2. Em **SQL Editor**, execute os arquivos na ordem:
    - `supabase/migrations/0001_schema.sql`
    - `supabase/migrations/0002_rls.sql`
+   - `supabase/migrations/0003_segments_modules.sql`
    - (opcional) `supabase/seed.sql`
 3. Em **Project Settings → API**, copie a **Project URL** e a **anon public key**.
 
@@ -66,9 +70,10 @@ Abra `http://localhost:5173`.
 ### 4. Primeiro acesso
 
 1. **Criar conta** (e-mail + senha). Se o Supabase exigir confirmação de e-mail, confirme antes de entrar.
-2. No primeiro login, você cai em **/onboarding** → crie a empresa. Você vira **Admin** automaticamente (RPC `create_company`).
-3. Em **Usuários**, adicione os demais membros pelo e-mail e defina o perfil.
-4. (Opcional) Para usar os dados de demonstração do `seed.sql`, rode no SQL Editor:
+2. No primeiro login, você cai em **/onboarding** → escolha o **segmento**, os módulos iniciais e crie a empresa. Você vira **Admin** automaticamente (RPC `create_company`).
+3. Em **Configurações** (apenas Admin), ajuste o nome, o segmento e ative/desative módulos a qualquer momento.
+4. Em **Usuários**, adicione os demais membros pelo e-mail e defina o perfil.
+5. (Opcional) Para usar os dados de demonstração do `seed.sql`, rode no SQL Editor:
 
 ```sql
 insert into public.company_members (company_id, user_id, role)
@@ -92,6 +97,9 @@ on conflict (company_id, user_id) do update set role = 'admin';
 | Ver checklists | ✅ | ✅ | ✅ | ✅ |
 | Criar modelos de checklist | ✅ | ✅ | — | — |
 | Executar checklist | ✅ | ✅ | ✅ | — |
+| Ver PDV / Serviços | ✅ | ✅ | ✅ | ✅ |
+| Criar item do catálogo PDV | ✅ | ✅ | — | — |
+| Registrar/avançar atendimento ou venda | ✅ | ✅ | ✅ | — |
 | Ver lanchonete | ✅ | ✅ | ✅ | ✅ |
 | Criar produto da lanchonete | ✅ | ✅ | — | — |
 | Registrar/avançar pedido | ✅ | ✅ | ✅ | — |
@@ -116,7 +124,8 @@ As permissões são aplicadas em **duas camadas**:
 
 | Função | Descrição |
 |---|---|
-| `create_company(name, slug)` | Cria empresa e vincula o usuário autenticado como `admin`. |
+| `create_company(name, slug, segment, modules)` | Cria empresa com segmento e módulos iniciais e vincula o usuário autenticado como `admin`. |
+| `update_company_settings(company_id, segment, modules, name)` | Admin atualiza nome, segmento e módulos ativos (módulos não permitidos pelo segmento são removidos). |
 | `add_company_member(company_id, email, role)` | Admin adiciona um usuário já cadastrado pelo e-mail. |
 | `register_stock_movement(item_id, type, quantity, reason)` | Movimenta estoque de forma atômica (`entrada`, `saida`, `quebra`, `ajuste`). |
 
@@ -127,10 +136,19 @@ As permissões são aplicadas em **duas camadas**:
 | Estoque | `/estoque` | `stock_items`, `stock_movements` |
 | Requisições | `/requisicoes` | `requisitions`, `requisition_items` |
 | Checklists | `/checklists` | `checklist_templates`, `checklist_runs`, `checklist_run_items` |
-| Lanchonete | `/lanchonete` | `lanchonete_products`, `lanchonete_orders`, `lanchonete_order_items` |
-| Painel Caldeira | `/caldeira` | `caldeira_production` |
+| PDV / Serviços | `/pdv` | `pdv_items`, `pdv_orders`, `pdv_order_items` |
+| Lanchonete (só Alimentação) | `/lanchonete` | `lanchonete_products`, `lanchonete_orders`, `lanchonete_order_items` |
+| Painel Caldeira (só Alimentação) | `/caldeira` | `caldeira_production` |
 | Usuários | `/usuarios` | `company_members`, `profiles` |
 | Auditoria | `/auditoria` | `audit_logs` |
+| Configurações (Admin) | `/configuracoes` | `companies`, `company_modules` |
+
+### Segmentos e módulos
+
+- A coluna `companies.segment` guarda o segmento (`alimentacao`, `salao`, `comercio`, `servicos`).
+- A tabela `company_modules` guarda o estado de cada módulo por empresa (`estoque`, `requisicoes`, `checklists`, `pdv_servicos`, `lanchonete`, `caldeira`).
+- `lanchonete` e `caldeira` são permitidos apenas em `alimentacao` (validado no banco pelas funções `segment_allows_module` e `update_company_settings`).
+- Rótulos por segmento ficam centralizados em `src/lib/segments.ts`.
 
 Detalhes da migração do legado em [`docs/MIGRACAO.md`](docs/MIGRACAO.md).
 
@@ -145,7 +163,7 @@ npm run typecheck  # apenas checagem de tipos
 
 ## Deploy (Vercel ou Render)
 
-O app usa `BrowserRouter`, então o host precisa de rewrite `/* -> /index.html` (já configurado em `vercel.json` e `render.yaml`).
+O app usa `HashRouter` (rotas `/#/...`), então funciona em hosts estáticos sem rewrite. Os arquivos `vercel.json` e `render.yaml` seguem no repositório como fallback.
 
 **Variáveis de ambiente no host:**
 

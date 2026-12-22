@@ -49,8 +49,8 @@ export function LoginPage() {
       <div className="card auth-card">
         <div className="auth-brand">
           <span className="brand-mark">◆</span>
-          <h1>Gestão Multi-Tenant</h1>
-          <p className="muted">Homerito · Caldeira Gourmet</p>
+          <h1>Gestão Multi-Segmento</h1>
+          <p className="muted">Multiempresa · multi-segmento</p>
         </div>
 
         <div className="tabs">

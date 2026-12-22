@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { can, type Permission } from '../lib/rbac'
+import type { ModuleKey } from '../lib/segments'
 
 export function ConfigWarning() {
   return (
@@ -55,6 +56,28 @@ export function RequirePermission({
       <div className="card">
         <h2>Acesso restrito</h2>
         <p>Seu perfil não tem permissão para acessar esta área.</p>
+      </div>
+    )
+  }
+  return <>{children}</>
+}
+
+export function RequireModule({
+  module,
+  children,
+}: {
+  module: ModuleKey
+  children: ReactNode
+}) {
+  const { hasModule } = useAuth()
+  if (!hasModule(module)) {
+    return (
+      <div className="card">
+        <h2>Módulo desativado</h2>
+        <p className="muted">
+          Este módulo não está ativo para a empresa. Um administrador pode ativá-lo em
+          Configurações.
+        </p>
       </div>
     )
   }

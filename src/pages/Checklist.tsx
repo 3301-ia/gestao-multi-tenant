@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { can } from '../lib/rbac'
 import { errorMessage, formatDateTime } from '../lib/format'
+import { getSegment } from '../lib/segments'
 import type { ChecklistRun, ChecklistTemplate } from '../lib/types'
 import {
   createTemplate,
@@ -14,6 +15,8 @@ import {
 
 export function ChecklistPage() {
   const { company, role, user } = useAuth()
+  const labels = getSegment(company?.segment).labels
+  const defaultModule = labels.checklistModules[0]?.value ?? 'geral'
   const canManage = can(role, 'checklist.manage')
   const canExecute = can(role, 'checklist.execute')
 
@@ -23,7 +26,7 @@ export function ChecklistPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const [tpl, setTpl] = useState({ name: '', module: 'cozinha', itemsText: '' })
+  const [tpl, setTpl] = useState({ name: '', module: '', itemsText: '' })
 
   const load = useCallback(async () => {
     if (!company) return
@@ -57,8 +60,8 @@ export function ChecklistPage() {
     setBusy(true)
     setError(null)
     try {
-      await createTemplate(company.id, tpl.name.trim(), tpl.module.trim() || 'geral', labels)
-      setTpl({ name: '', module: 'cozinha', itemsText: '' })
+      await createTemplate(company.id, tpl.name.trim(), tpl.module.trim() || defaultModule, labels)
+      setTpl({ name: '', module: '', itemsText: '' })
       await load()
     } catch (e) {
       setError(errorMessage(e))
@@ -110,7 +113,7 @@ export function ChecklistPage() {
       <div className="page-head">
         <div>
           <h1>Checklists</h1>
-          <p className="muted">Modelos de verificação e execuções da rotina.</p>
+          <p className="muted">{labels.checklistSubtitle}</p>
         </div>
       </div>
 
@@ -128,21 +131,21 @@ export function ChecklistPage() {
                   value={tpl.name}
                   onChange={(e) => setTpl({ ...tpl, name: e.target.value })}
                   required
-                  placeholder="Ex.: Abertura de cozinha"
+                  placeholder={labels.checklistPlaceholder}
                 />
               </label>
               <label className="field">
                 <span>Módulo</span>
                 <select
                   className="input"
-                  value={tpl.module}
+                  value={tpl.module || defaultModule}
                   onChange={(e) => setTpl({ ...tpl, module: e.target.value })}
                 >
-                  <option value="cozinha">Cozinha</option>
-                  <option value="caldeira">Caldeira</option>
-                  <option value="lanchonete">Lanchonete</option>
-                  <option value="estoque">Estoque</option>
-                  <option value="geral">Geral</option>
+                  {labels.checklistModules.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
               </label>
             </div>
@@ -153,7 +156,7 @@ export function ChecklistPage() {
                 rows={4}
                 value={tpl.itemsText}
                 onChange={(e) => setTpl({ ...tpl, itemsText: e.target.value })}
-                placeholder={'Conferir temperatura das câmaras\nHigienizar bancadas'}
+                placeholder={labels.checklistItemsPlaceholder}
               />
             </label>
             <button className="btn primary" disabled={busy}>
@@ -176,7 +179,10 @@ export function ChecklistPage() {
                 <div className="subcard-head">
                   <div>
                     <strong>{template.name}</strong>{' '}
-                    <span className="badge badge-gray">{template.module}</span>
+                    <span className="badge badge-gray">
+                      {labels.checklistModules.find((o) => o.value === template.module)?.label ??
+                        template.module}
+                    </span>
                     <div className="muted small">
                       {Array.isArray(template.items) ? template.items.length : 0} itens
                     </div>

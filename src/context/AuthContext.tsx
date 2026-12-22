@@ -9,7 +9,8 @@ import {
 } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
-import type { Company, Membership, Profile, Role } from '../lib/types'
+import type { Company, CompanyModule, Membership, Profile, Role } from '../lib/types'
+import type { ModuleKey } from '../lib/segments'
 
 interface AuthContextValue {
   session: Session | null
@@ -18,6 +19,8 @@ interface AuthContextValue {
   memberships: Membership[]
   company: Company | null
   role: Role | null
+  modules: ModuleKey[]
+  hasModule: (module: ModuleKey) => boolean
   loading: boolean
   configured: boolean
   signIn: (email: string, password: string) => Promise<{ error: string | null }>
@@ -48,17 +51,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [memberships, setMemberships] = useState<Membership[]>([])
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null)
+  const [companyModules, setCompanyModules] = useState<CompanyModule[]>([])
   const [loading, setLoading] = useState(true)
 
   const loadUserData = useCallback(async (userId: string) => {
     setLoading(true)
     try {
-      const [{ data: prof }, { data: mems }] = await Promise.all([
+      const [{ data: prof }, { data: mems }, { data: mods }] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
         supabase
           .from('company_members')
-          .select('company_id, user_id, role, company:companies(id, name, slug, created_at)')
+          .select('company_id, user_id, role, company:companies(id, name, slug, segment, created_at)')
           .eq('user_id', userId),
+        supabase
+          .from('company_modules')
+          .select('company_id, module_key, enabled')
+          .eq('enabled', true),
       ])
 
       setProfile((prof as Profile | null) ?? null)
@@ -68,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         company: Array.isArray(m.company) ? (m.company[0] ?? null) : m.company,
       }))
       setMemberships(list)
+      setCompanyModules((mods as CompanyModule[] | null) ?? [])
       setSelectedCompanyId((prev) => {
         if (prev && list.some((m) => m.company_id === prev)) return prev
         return list[0]?.company_id ?? null
@@ -104,6 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else {
         setProfile(null)
         setMemberships([])
+        setCompanyModules([])
         setSelectedCompanyId(null)
       }
     })
@@ -149,6 +159,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextValue>(() => {
     const current = memberships.find((m) => m.company_id === selectedCompanyId) ?? null
+    const modules = companyModules
+      .filter((m) => m.company_id === selectedCompanyId && m.enabled)
+      .map((m) => m.module_key as ModuleKey)
+    const hasModule = (module: ModuleKey) => modules.includes(module)
     return {
       session,
       user: session?.user ?? null,
@@ -156,6 +170,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       memberships,
       company: current?.company ?? null,
       role: current?.role ?? null,
+      modules,
+      hasModule,
       loading,
       configured: isSupabaseConfigured,
       signIn,
@@ -169,6 +185,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     profile,
     memberships,
     selectedCompanyId,
+    companyModules,
     loading,
     signIn,
     signUp,

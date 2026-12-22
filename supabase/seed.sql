@@ -9,9 +9,18 @@
 --   on conflict (company_id, user_id) do update set role = 'admin';
 -- ============================================================================
 
-insert into public.companies (id, name, slug)
-values ('11111111-1111-1111-1111-111111111111', 'Caldeira Gourmet (Demo)', 'caldeira-demo')
+insert into public.companies (id, name, slug, segment)
+values ('11111111-1111-1111-1111-111111111111', 'Caldeira Gourmet (Demo)', 'caldeira-demo', 'alimentacao')
 on conflict (slug) do nothing;
+
+insert into public.company_modules (company_id, module_key, enabled)
+values
+  ('11111111-1111-1111-1111-111111111111', 'estoque', true),
+  ('11111111-1111-1111-1111-111111111111', 'requisicoes', true),
+  ('11111111-1111-1111-1111-111111111111', 'checklists', true),
+  ('11111111-1111-1111-1111-111111111111', 'lanchonete', true),
+  ('11111111-1111-1111-1111-111111111111', 'caldeira', true)
+on conflict (company_id, module_key) do update set enabled = true;
 
 insert into public.stock_items (company_id, name, unit, category, min_stock, current_stock)
 values

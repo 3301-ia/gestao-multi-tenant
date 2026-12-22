@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { errorMessage, formatDateTime } from '../lib/format'
 import type { AuditLog } from '../lib/types'
+import { getSegment } from '../lib/segments'
 import { listAuditLogs } from '../modules/auditoria/service'
 
 const ENTITY_LABELS: Record<string, string> = {
@@ -10,11 +11,14 @@ const ENTITY_LABELS: Record<string, string> = {
   checklist_runs: 'Checklist',
   lanchonete_orders: 'Lanchonete',
   caldeira_production: 'Painel Caldeira',
+  pdv_orders: 'PDV / Serviços',
   company_members: 'Usuários',
+  company_modules: 'Configurações',
 }
 
 export function AuditoriaPage() {
   const { company } = useAuth()
+  const labels = getSegment(company?.segment).labels
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -66,7 +70,11 @@ export function AuditoriaPage() {
                 {logs.map((log) => (
                   <tr key={log.id}>
                     <td className="muted small">{formatDateTime(log.created_at)}</td>
-                    <td>{ENTITY_LABELS[log.entity] ?? log.entity}</td>
+                    <td>
+                      {log.entity === 'pdv_orders'
+                        ? labels.pdvTitle
+                        : (ENTITY_LABELS[log.entity] ?? log.entity)}
+                    </td>
                     <td>
                       <span className="badge badge-gray">{log.action}</span>
                     </td>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { can } from '../lib/rbac'
 import { errorMessage, formatDateTime, formatNumber } from '../lib/format'
+import { getSegment } from '../lib/segments'
 import type { Requisition, RequisitionStatus } from '../lib/types'
 import {
   createRequisition,
@@ -35,6 +36,7 @@ interface Line {
 
 export function RequisicaoPage() {
   const { company, role, user } = useAuth()
+  const labels = getSegment(company?.segment).labels
   const canCreate = can(role, 'requisition.create')
   const canApprove = can(role, 'requisition.approve')
 
@@ -109,7 +111,7 @@ export function RequisicaoPage() {
       <div className="page-head">
         <div>
           <h1>Requisições</h1>
-          <p className="muted">Pedidos internos de insumos com fluxo de aprovação.</p>
+          <p className="muted">{labels.requisitionSubtitle}</p>
         </div>
       </div>
 
@@ -134,7 +136,7 @@ export function RequisicaoPage() {
                 <div className="line-row" key={index}>
                   <input
                     className="input"
-                    placeholder="Item / descrição"
+                    placeholder={`${labels.item} / descrição`}
                     value={line.description}
                     onChange={(e) => updateLine(index, { description: e.target.value })}
                     required

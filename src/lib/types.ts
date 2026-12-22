@@ -1,3 +1,5 @@
+import type { SegmentKey } from './segments'
+
 export type Role = 'admin' | 'gestor' | 'operador' | 'auditor'
 export type MovementType = 'entrada' | 'saida' | 'ajuste' | 'quebra'
 export type RequisitionStatus =
@@ -15,7 +17,14 @@ export interface Company {
   id: string
   name: string
   slug: string
+  segment: SegmentKey
   created_at: string
+}
+
+export interface CompanyModule {
+  company_id: string
+  module_key: string
+  enabled: boolean
 }
 
 export interface Membership {
@@ -169,4 +178,39 @@ export interface AuditLog {
   entity_id: string | null
   details: Record<string, unknown> | null
   created_at: string
+}
+
+export interface PdvItem {
+  id: string
+  company_id: string
+  name: string
+  category: string | null
+  price: number
+  active: boolean
+  created_at: string
+}
+
+export interface PdvOrderItem {
+  id: string
+  company_id: string
+  order_id: string
+  item_id: string | null
+  item_name: string
+  quantity: number
+  unit_price: number
+  notes: string | null
+}
+
+export interface PdvOrder {
+  id: string
+  company_id: string
+  code: string
+  status: OrderStatus
+  customer_name: string | null
+  professional: string | null
+  notes: string | null
+  total: number
+  created_by: string | null
+  created_at: string
+  pdv_order_items: PdvOrderItem[]
 }
