@@ -193,7 +193,12 @@ export function StrypePage() {
     if (!company) return
     let cancelled = false
     conglomeradoRequest<{ products: typeof crossSell }>(company.id, '/v1/salon/products?usage=home_care')
-      .then((res) => { if (!cancelled) setCrossSell((res.products ?? []).slice(0, 3)) })
+      .then((res) => {
+        if (cancelled) return
+        const seen = new Set<string>()
+        const unique = (res.products ?? []).filter((p) => !seen.has(p.id) && seen.add(p.id))
+        setCrossSell(unique.slice(0, 3))
+      })
       .catch(() => undefined)
     return () => { cancelled = true }
   }, [company])
