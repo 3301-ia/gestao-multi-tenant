@@ -103,6 +103,21 @@ const ICONS = {
       <path d="m16 16 5 5" />
     </Icon>
   ),
+  strype: (
+    <Icon>
+      <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
+      <path d="M2.5 9.5h19" />
+      <path d="M6.5 14.5h4" />
+    </Icon>
+  ),
+  logistics: (
+    <Icon>
+      <path d="M3 6.5h11v10H3z" />
+      <path d="M14 9.5h3.6l2.9 3.2v3.8H14" />
+      <circle cx="7" cy="18" r="1.8" />
+      <circle cx="17" cy="18" r="1.8" />
+    </Icon>
+  ),
 }
 
 const NAV_ITEMS: {
@@ -118,6 +133,8 @@ const NAV_ITEMS: {
   { to: '/requisicoes', label: 'Requisições', icon: ICONS.requisition, permission: 'requisition.read', module: 'requisicoes' },
   { to: '/checklists', label: 'Checklists', icon: ICONS.checklist, permission: 'checklist.read', module: 'checklists' },
   { to: '/inteligencia', label: 'Inteligência', icon: ICONS.intelligence, permission: 'stock.read', module: 'estoque' },
+  { to: '/strype', label: 'Strype', icon: ICONS.strype, permission: 'finance.read' },
+  { to: '/logistica', label: 'Expedição', icon: ICONS.logistics, permission: 'logistics.read' },
   { to: '/pdv', label: 'PDV', icon: ICONS.pdv, permission: 'pdv.read', module: 'pdv_servicos', segmentLabel: true },
   { to: '/lanchonete', label: 'Lanchonete', icon: ICONS.lanchonete, permission: 'lanchonete.read', module: 'lanchonete' },
   { to: '/caldeira', label: 'Painel Caldeira', icon: ICONS.caldeira, permission: 'caldeira.read', module: 'caldeira' },

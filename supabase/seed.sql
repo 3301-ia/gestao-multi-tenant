@@ -53,3 +53,11 @@ values
   ('11111111-1111-1111-1111-111111111111', 'Risoto de filé mignon', 4, 'Caldeira', 'pendente', 1),
   ('11111111-1111-1111-1111-111111111111', 'Pão brioche na chapa', 8, 'Parrilla', 'em_producao', 0)
 on conflict do nothing;
+
+-- Zona de entrega de demonstração (taxa por faixa de CEP) para o módulo de Logística
+insert into public.delivery_zones (company_id, name, cep_start, cep_end, fee, delivery_days)
+select '11111111-1111-1111-1111-111111111111', 'Centro (demo)', '01000000', '01999999', 12.50, 1
+where not exists (
+  select 1 from public.delivery_zones
+  where company_id = '11111111-1111-1111-1111-111111111111' and name = 'Centro (demo)'
+);

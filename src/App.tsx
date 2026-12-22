@@ -21,6 +21,9 @@ import { AuditoriaPage } from './pages/Auditoria'
 import { ConfiguracoesPage } from './pages/Configuracoes'
 import { InteligenciaPage } from './pages/Inteligencia'
 import { ObservabilidadePage } from './pages/Observabilidade'
+import { StrypePage } from './pages/Strype'
+import { LogisticaPage } from './pages/Logistica'
+import { CheckoutPage } from './pages/Checkout'
 
 export default function App() {
   return (
@@ -28,6 +31,7 @@ export default function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/checkout/:token" element={<CheckoutPage />} />
           <Route
             path="/onboarding"
             element={
@@ -138,6 +142,22 @@ export default function App() {
               element={
                 <RequirePermission permission="observability.read">
                   <ObservabilidadePage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="strype"
+              element={
+                <RequirePermission permission="finance.read">
+                  <StrypePage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="logistica"
+              element={
+                <RequirePermission permission="logistics.read">
+                  <LogisticaPage />
                 </RequirePermission>
               }
             />

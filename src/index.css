@@ -1599,3 +1599,562 @@ textarea.input {
 .nowrap {
   white-space: nowrap;
 }
+
+/* ==========================================================================
+   STRYPE — Painel financeiro, checkout white-label e expedição
+   ========================================================================== */
+
+/* ---------- Painel financeiro ---------- */
+.strype-tabs {
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.strype-charges-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.strype-charges-grid .strype-table-card {
+  grid-column: 1 / -1;
+}
+
+.strype-payouts-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.strype-events-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+  gap: 16px;
+  align-items: start;
+}
+
+.strype-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.strype-last-charge {
+  display: grid;
+  gap: 12px;
+}
+
+.strype-last-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.strype-pix-box {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.strype-qr {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 8px;
+  box-shadow: var(--shadow-sm);
+}
+
+.strype-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.strype-pix-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.strype-pix-copy code {
+  display: block;
+  width: 100%;
+  max-height: 96px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-strong);
+  background: var(--panel-2);
+  font-size: 11px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.strype-link-box {
+  display: grid;
+  gap: 8px;
+}
+
+.strype-debit {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.strype-credit {
+  color: var(--green);
+  font-weight: 600;
+}
+
+/* ---------- Expedição (kanban) ---------- */
+.board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.board-col {
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.board-col-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.board-col-body {
+  display: grid;
+  gap: 10px;
+}
+
+.board-empty {
+  padding: 6px 2px;
+}
+
+.ship-card {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ship-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+
+.ship-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ship-total {
+  font-weight: 700;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.ship-recipient {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ship-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ship-actions {
+  margin-top: 4px;
+}
+
+/* ---------- Checkout white-label (herda a identidade da empresa) ---------- */
+.checkout-page {
+  position: relative;
+  min-height: 100vh;
+  overflow: hidden;
+  color: var(--text);
+  background:
+    radial-gradient(900px 520px at 110% -10%, rgba(var(--co-primary-rgb, 180, 83, 9), 0.18), transparent 62%),
+    radial-gradient(760px 480px at -15% 110%, rgba(var(--co-accent-rgb, 224, 138, 46), 0.16), transparent 60%),
+    #f7f4ee;
+}
+
+.checkout-glow {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  background:
+    radial-gradient(closest-side, rgba(var(--co-accent-rgb, 224, 138, 46), 0.28), transparent 70%) 78% 14% / 52% 52% no-repeat,
+    radial-gradient(closest-side, rgba(var(--co-primary-rgb, 180, 83, 9), 0.22), transparent 70%) 12% 86% / 48% 48% no-repeat;
+  filter: blur(18px);
+  animation: ambientDrift 18s ease-in-out infinite alternate;
+}
+
+.checkout-shell {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 470px;
+  margin: 0 auto;
+  padding: 26px 18px 40px;
+}
+
+.checkout-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  color: var(--co-secondary, #1c1813);
+}
+
+.checkout-logo {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  font-weight: 800;
+  font-size: 20px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--co-primary, #b45309), var(--co-accent, #e08a2e));
+  box-shadow: 0 14px 28px -12px rgba(var(--co-primary-rgb, 180, 83, 9), 0.85);
+  overflow: hidden;
+}
+
+.checkout-logo.has-logo {
+  background: #fff;
+  padding: 5px;
+  border: 1px solid rgba(var(--co-secondary-rgb, 28, 24, 19), 0.08);
+}
+
+.checkout-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.checkout-brand strong {
+  display: block;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+
+.checkout-secure {
+  display: block;
+  font-size: 11.5px;
+  color: color-mix(in srgb, var(--co-secondary, #1c1813) 55%, #fff);
+}
+
+.checkout-card {
+  padding: 22px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow:
+    0 34px 80px -34px rgba(var(--co-secondary-rgb, 28, 24, 19), 0.4),
+    0 10px 26px -14px rgba(var(--co-secondary-rgb, 28, 24, 19), 0.2);
+}
+
+.checkout-center {
+  text-align: center;
+  padding: 34px 22px;
+}
+
+.checkout-summary {
+  display: grid;
+  gap: 4px;
+}
+
+.checkout-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--co-primary, #b45309);
+}
+
+.checkout-amount {
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: var(--co-secondary, #1c1813);
+}
+
+.checkout-desc {
+  margin: 2px 0 8px;
+  color: var(--muted);
+}
+
+.checkout-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.checkout-meta strong {
+  color: var(--text);
+}
+
+.checkout-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 16px 0;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(var(--co-secondary-rgb, 28, 24, 19), 0.06);
+}
+
+.checkout-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.checkout-tab.active {
+  background: #fff;
+  color: var(--co-secondary, #1c1813);
+  box-shadow: 0 6px 16px -10px rgba(0, 0, 0, 0.35);
+}
+
+.checkout-tab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--co-primary, #b45309);
+}
+
+.checkout-pix {
+  display: grid;
+  gap: 10px;
+}
+
+.checkout-pix-empty {
+  display: grid;
+  gap: 12px;
+  text-align: center;
+  padding: 10px 0 2px;
+}
+
+.checkout-qr {
+  width: 222px;
+  max-width: 100%;
+  margin: 4px auto 0;
+  padding: 10px;
+  border-radius: 18px;
+  background: #fff;
+  border: 1px solid rgba(var(--co-primary-rgb, 180, 83, 9), 0.16);
+  box-shadow: 0 18px 40px -22px rgba(var(--co-primary-rgb, 180, 83, 9), 0.55);
+}
+
+.checkout-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.checkout-pix-hint {
+  text-align: center;
+  margin: 0;
+}
+
+.checkout-pix-copy {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.checkout-pix-copy code {
+  flex: 1;
+  min-width: 0;
+  max-height: 84px;
+  overflow: auto;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px dashed rgba(var(--co-primary-rgb, 180, 83, 9), 0.4);
+  background: rgba(var(--co-secondary-rgb, 28, 24, 19), 0.04);
+  font-size: 11px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.checkout-sandbox {
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(var(--co-secondary-rgb, 28, 24, 19), 0.14);
+  display: grid;
+  gap: 8px;
+}
+
+.checkout-sandbox-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.checkout-sandbox-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.checkout-card-form {
+  display: grid;
+  gap: 12px;
+}
+
+.checkout-card-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.checkout-page .input:focus {
+  border-color: var(--co-primary, #b45309);
+  box-shadow: 0 0 0 3px rgba(var(--co-primary-rgb, 180, 83, 9), 0.16);
+}
+
+.checkout-page .btn.primary {
+  background: linear-gradient(135deg, var(--co-primary, #b45309), color-mix(in srgb, var(--co-primary, #b45309) 62%, var(--co-accent, #e08a2e)));
+  box-shadow: 0 14px 28px -14px rgba(var(--co-primary-rgb, 180, 83, 9), 0.85);
+}
+
+.checkout-page .btn.primary::after {
+  display: none;
+}
+
+.checkout-page .btn.primary:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+
+.checkout-success {
+  text-align: center;
+  padding: 14px 0 2px;
+}
+
+.checkout-success-icon {
+  width: 66px;
+  height: 66px;
+  margin: 0 auto 12px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(135deg, var(--co-primary, #b45309), var(--co-accent, #e08a2e));
+  box-shadow: 0 18px 34px -14px rgba(var(--co-primary-rgb, 180, 83, 9), 0.9);
+}
+
+.checkout-receipt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgba(var(--co-primary-rgb, 180, 83, 9), 0.1);
+  color: var(--co-secondary, #1c1813);
+}
+
+.checkout-failed {
+  text-align: center;
+  padding: 14px 0 2px;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+
+.checkout-fail-icon {
+  width: 50px;
+  height: 50px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: #fdecec;
+  color: var(--red);
+  font-weight: 800;
+  font-size: 22px;
+}
+
+.checkout-footer {
+  margin-top: 16px;
+  text-align: center;
+  font-size: 11.5px;
+  color: color-mix(in srgb, var(--co-secondary, #1c1813) 55%, #fff);
+}
+
+@media (max-width: 1080px) {
+  .board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .strype-charges-grid,
+  .strype-payouts-grid,
+  .strype-events-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 620px) {
+  .board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .strype-pix-box {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .strype-qr {
+    width: 190px;
+    margin: 0 auto;
+  }
+  .checkout-amount {
+    font-size: 30px;
+  }
+  .checkout-card {
+    padding: 18px;
+    border-radius: 20px;
+  }
+}

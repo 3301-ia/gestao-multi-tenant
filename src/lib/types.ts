@@ -335,3 +335,221 @@ export interface SecurityStatus {
   key_rotated_at: string | null
   key_fingerprint: string | null
 }
+
+// ---------------------------------------------------------------------------
+// Strype — motor de pagamentos e liquidação
+// ---------------------------------------------------------------------------
+export type StrypeMethod = 'pix' | 'card' | 'payment_link'
+export type StrypeTransactionStatus =
+  | 'created'
+  | 'processing'
+  | 'approved'
+  | 'failed'
+  | 'refunded'
+export type StrypePayoutStatus =
+  | 'requested'
+  | 'processing'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+export type StrypeLedgerDirection = 'credit' | 'debit'
+export type StrypeLedgerBucket =
+  | 'company_available'
+  | 'company_pending'
+  | 'platform_revenue'
+  | 'clearing'
+  | 'payout_payable'
+
+export interface StrypeAccount {
+  id: string
+  company_id: string
+  available_balance: number
+  pending_balance: number
+  platform_fee_percent: number
+  settlement_days: number
+  status: 'active' | 'suspended'
+  pix_key: string | null
+  provider: string
+  created_at: string
+  updated_at: string
+}
+
+export interface StrypeTransaction {
+  id: string
+  company_id: string
+  account_id: string
+  code: string
+  status: StrypeTransactionStatus
+  method: StrypeMethod
+  amount: number
+  platform_fee_percent: number
+  fee_amount: number
+  net_amount: number
+  description: string | null
+  customer_name: string | null
+  customer_email: string | null
+  customer_phone: string | null
+  customer_cep: string | null
+  shipping_address: string | null
+  idempotency_key: string
+  checkout_token: string
+  pix_code: string | null
+  pix_expires_at: string | null
+  card_brand: string | null
+  card_last4: string | null
+  provider: string
+  provider_reference: string | null
+  failure_reason: string | null
+  metadata: Record<string, unknown> | null
+  available_at: string | null
+  paid_at: string | null
+  refunded_at: string | null
+  settled_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface StrypeLedgerEntry {
+  id: string
+  company_id: string
+  account_id: string
+  entry_group: string
+  direction: StrypeLedgerDirection
+  bucket: StrypeLedgerBucket
+  amount: number
+  balance_after: number | null
+  description: string
+  reference_type: string
+  reference_id: string | null
+  metadata: Record<string, unknown> | null
+  created_by: string | null
+  created_at: string
+}
+
+export interface StrypeSplit {
+  id: string
+  company_id: string
+  transaction_id: string
+  account_id: string
+  gross_amount: number
+  platform_fee_percent: number
+  platform_amount: number
+  company_amount: number
+  status: 'pending' | 'settled' | 'reversed'
+  created_at: string
+  settled_at: string | null
+}
+
+export interface StrypePayout {
+  id: string
+  company_id: string
+  account_id: string
+  code: string
+  amount: number
+  status: StrypePayoutStatus
+  pix_key: string | null
+  bank_details: Record<string, unknown> | null
+  idempotency_key: string
+  provider: string
+  provider_reference: string | null
+  failure_reason: string | null
+  requested_by: string | null
+  processed_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface StrypeWebhook {
+  id: string
+  company_id: string
+  url: string
+  secret: string
+  events: string[]
+  active: boolean
+  description: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface StrypeEventLog {
+  id: string
+  company_id: string
+  event_type: string
+  reference_type: string | null
+  reference_id: string | null
+  payload: Record<string, unknown> | null
+  status: 'pending' | 'delivered' | 'failed'
+  attempts: number
+  max_attempts: number
+  last_error: string | null
+  next_attempt_at: string | null
+  delivered_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface StrypeCheckoutInfo {
+  token: string
+  status: StrypeTransactionStatus
+  method: StrypeMethod
+  amount: number
+  description: string | null
+  code: string
+  customer_name: string | null
+  pix_code: string | null
+  pix_expires_at: string | null
+  card_brand: string | null
+  card_last4: string | null
+  failure_reason: string | null
+  paid_at: string | null
+  created_at: string
+  provider: string
+  company: {
+    name: string
+    slug: string
+    logo_url: string | null
+    primary_color: string
+    secondary_color: string
+    accent_color: string
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Logística integrada (expedições e zonas de entrega)
+// ---------------------------------------------------------------------------
+export type ShipmentStatus = 'pago' | 'em_separacao' | 'em_rota' | 'entregue' | 'cancelado'
+
+export interface DeliveryZone {
+  id: string
+  company_id: string
+  name: string
+  cep_start: string
+  cep_end: string
+  fee: number
+  delivery_days: number
+  active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface Shipment {
+  id: string
+  company_id: string
+  transaction_id: string | null
+  code: string
+  status: ShipmentStatus
+  recipient_name: string | null
+  recipient_phone: string | null
+  address: string | null
+  cep: string | null
+  zone_id: string | null
+  zone_name: string | null
+  shipping_fee: number
+  order_total: number
+  tracking_code: string | null
+  notes: string | null
+  dispatched_at: string | null
+  delivered_at: string | null
+  created_at: string
+  updated_at: string
+}

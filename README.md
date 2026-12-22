@@ -4,7 +4,7 @@ Base nova do sistema de gestão, com **Vite + React + TypeScript + Supabase**, a
 
 O sistema é **multi-segmento por empresa**: cada empresa escolhe seu segmento no onboarding (Alimentação/Restaurante, Salão/Estética, Comércio/Varejo ou Serviços/Geral) e quais módulos ficam ativos. A nomenclatura das telas se adapta ao segmento (ex.: "Insumos" na alimentação, "Produtos e materiais" no salão), e os módulos exclusivos de alimentação (**Lanchonete** e **Painel Caldeira**) só ficam disponíveis para empresas desse segmento.
 
-Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / Serviços** (comandas, atendimentos ou vendas), **Lanchonete** (alimentação), **Painel Caldeira** (alimentação), além de **Usuários**, **Auditoria** e **Configurações**.
+Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / Serviços** (comandas, atendimentos ou vendas), **Lanchonete** (alimentação), **Painel Caldeira** (alimentação), **Strype** (motor proprietário de pagamentos e liquidação), **Expedição** (logística integrada aos pagamentos), além de **Usuários**, **Auditoria** e **Configurações**.
 
 ## Stack
 
@@ -22,8 +22,15 @@ Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / S
 │   │   ├── 0002_rls.sql               # RLS por empresa/perfil + RPCs
 │   │   ├── 0003_segments_modules.sql  # segmentos, módulos por empresa e PDV/Serviços
 │   │   ├── 0004_branding_storage.sql  # identidade visual + bucket de mídia no Storage
-│   │   └── 0005_autonomy.sql          # realtime, criptografia, previsão, telemetria e índices
-│   ├── functions/ai-insights/         # Edge Function opcional de narrativa via LLM
+│   │   ├── 0005_autonomy.sql          # realtime, criptografia, previsão, telemetria e índices
+│   │   └── 0006_strype_payments.sql   # Strype: contas, ledger imutável, split, repasses, eventos e logística
+│   ├── functions/
+│   │   ├── ai-insights/               # Edge Function opcional de narrativa via LLM
+│   │   ├── _shared/strype/            # Orchestrator + Adapters (StrypeSandboxAdapter) + tipos
+│   │   ├── strype-create-charge/      # Endpoint proprietário: cria cobrança / prepara checkout
+│   │   ├── strype-confirm-charge/     # Endpoint proprietário: aprova ou recusa cobrança
+│   │   ├── strype-refund/             # Endpoint proprietário: estorno com ledger reverso
+│   │   └── strype-request-payout/     # Endpoint proprietário: solicita repasse/saque
 │   └── seed.sql              # dados de demonstração (opcional)
 ├── src/
 │   ├── lib/                  # supabase client, tipos, RBAC, formatação
@@ -47,6 +54,7 @@ Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / S
    - `supabase/migrations/0003_segments_modules.sql`
    - `supabase/migrations/0004_branding_storage.sql`
    - `supabase/migrations/0005_autonomy.sql`
+   - `supabase/migrations/0006_strype_payments.sql`
    - (opcional) `supabase/seed.sql`
 3. Em **Project Settings → API**, copie a **Project URL** e a **anon public key**.
 
@@ -114,6 +122,12 @@ on conflict (company_id, user_id) do update set role = 'admin';
 | Ver observabilidade | ✅ | ✅ | — | ✅ |
 | Ver custos unitários | ✅ | ✅ | — | ✅ |
 | Definir custos / rotacionar chave | ✅ | ✅ / — | — | — |
+| Ver painel financeiro Strype | ✅ | ✅ | — | ✅ |
+| Criar cobranças, estornar e solicitar repasses | ✅ | ✅ | — | — |
+| Configurar conta Strype (taxa, prazo, chave Pix) | ✅ | — | — | — |
+| Ver expedição | ✅ | ✅ | ✅ | ✅ |
+| Operar expedição (separação, despacho, entrega) | ✅ | ✅ | ✅ | — |
+| Gerenciar zonas de entrega | ✅ | ✅ | — | — |
 
 As permissões são aplicadas em **duas camadas**:
 
@@ -146,6 +160,17 @@ As permissões são aplicadas em **duas camadas**:
 | `get_dashboard_stats(company_id)` | Todos os indicadores do dashboard em uma única chamada. |
 | `get_observability(company_id, hours)` | Agregados de telemetria: erros, latência p95, rotas, sessões e operações lentas. |
 | `purge_telemetry(company_id, days)` | Remove eventos de telemetria antigos (admin). |
+| `strype_create_charge(...)` | Cria cobrança (Pix, Cartão ou Link) com idempotência por empresa; também prepara links no checkout público. |
+| `strype_mark_processing(transaction_id, provider, provider_reference, checkout_token)` | Move `created → processing` com a referência do adapter. |
+| `strype_confirm_charge(transaction_id, outcome, ...)` | Confirma aprovação/recusa: gera split, lança no ledger (dupla entrada), cria expedição e emite eventos. |
+| `strype_refund(transaction_id, reason)` | Estorna cobrança aprovada com lançamentos reversos e cancela a expedição. |
+| `strype_release_settlements(company_id)` | Libera saldos pendentes vencidos (D+N): `pending → available` via ledger. |
+| `strype_request_payout(company_id, amount, pix_key, idempotency_key)` | Solicita repasse, reserva o saldo no ledger e enfileira o saque. |
+| `strype_complete_payout(payout_id, success, ...)` | Conclui ou falha o repasse (devolve saldo em caso de falha) e emite evento. |
+| `strype_update_account(company_id, fee, days, pix_key)` | Admin configura taxa da plataforma, prazo de liquidação e chave Pix. |
+| `strype_get_checkout(token)` | Consulta pública do checkout (somente dados necessários, com branding da empresa). |
+| `strype_retry_event(event_id)` | Registra nova tentativa de entrega de um evento. |
+| `logistics_update_shipment_status(shipment_id, status)` | Avança a expedição: Pago → Em Separação → Em Rota → Entregue (ou cancela). |
 
 ## Módulos
 
@@ -161,6 +186,9 @@ As permissões são aplicadas em **duas camadas**:
 | Auditoria | `/auditoria` | `audit_logs` |
 | Inteligência preditiva | `/inteligencia` | `stock_items`, `stock_movements` (via RPC) |
 | Observabilidade | `/observabilidade` | `telemetry_events` (via RPC) |
+| Strype (Painel Financeiro) | `/strype` | `strype_accounts`, `strype_transactions`, `strype_ledger`, `strype_splits`, `strype_payouts`, `strype_webhooks`, `strype_event_logs` |
+| Checkout Strype (público) | `/checkout/:token` | `strype_transactions` (via RPC), `strype_checkout_status` (Realtime) |
+| Expedição (Logística) | `/logistica` | `shipments`, `delivery_zones` |
 | Configurações (Admin) | `/configuracoes` | `companies`, `company_modules`, `storage.objects` |
 
 ### Segmentos e módulos
@@ -256,3 +284,47 @@ VITE_SUPABASE_ANON_KEY=sb_publishable_...   # publishable/anon key (é pública)
 - [ ] Testes automatizados de RLS (pgTAP ou Vitest + Supabase local).
 - [ ] Publicar a Edge Function `ai-insights` e configurar `AI_API_KEY` para narrativa generativa.
 - [ ] Configurar headers de cache no painel do Render (ou usar Vercel/Netlify/Cloudflare Pages, que leem `public/_headers`).
+
+
+## Strype — motor de pagamentos e liquidação
+
+Motor proprietário de pagamentos integrado ao módulo de Logística, 100% multi-tenant (`company_id` + RLS). O detalhamento técnico está em [`docs/STRYPE.md`](docs/STRYPE.md).
+
+### Núcleo financeiro (`0006_strype_payments.sql`)
+
+| Tabela | Papel |
+|---|---|
+| `strype_accounts` | Conta financeira interna de cada empresa (`available_balance`, `pending_balance`, `platform_fee_percent`, `settlement_days`, `pix_key`, `provider`). Criada automaticamente por trigger ao cadastrar a empresa. |
+| `strype_ledger` | Livro-razão **imutável** de dupla entrada (`credit`/`debit`). Triggers bloqueiam `UPDATE`, `DELETE` e `TRUNCATE`; toda mudança de saldo gera lançamento auditável com `balance_after`. |
+| `strype_transactions` | Ciclo completo `created → processing → approved \| failed \| refunded`, métodos `pix`, `card` (tokenizado) e `payment_link`, com `idempotency_key` única por empresa. |
+| `strype_splits` | Split automático: valor bruto, taxa da plataforma (`platform_amount`) e valor líquido da empresa (`company_amount`). |
+| `strype_payouts` | Fila de solicitação de saque/repasse com reserva de saldo no ledger e idempotência. |
+| `strype_webhooks` / `strype_event_logs` | Motor de eventos internos (`strype.payment.approved`, `strype.payout.completed`, `logistics.order.dispatched`, …) com registro de tentativas. |
+| `strype_checkout_status` | Espelho público e mínimo do status da cobrança para o Realtime do checkout (sem dados sensíveis). |
+| `delivery_zones` / `shipments` | Logística integrada: taxa por faixa de CEP e expedições criadas automaticamente na aprovação. |
+
+### Edge Functions (Orchestrator + Adapters)
+
+```bash
+supabase functions deploy strype-create-charge --no-verify-jwt
+supabase functions deploy strype-confirm-charge --no-verify-jwt
+supabase functions deploy strype-refund --no-verify-jwt
+supabase functions deploy strype-request-payout --no-verify-jwt
+# opcional: STRYPE_PROVIDER=sandbox (padrão)
+```
+
+- `strype-create-charge`: cria cobrança Pix/Cartão/Link (ou prepara o link no checkout público) com idempotência.
+- `strype-confirm-charge`: aprova/recusa via adapter e aplica split + ledger + expedição + eventos.
+- `strype-refund`: estorna cobrança aprovada (ledger reverso, split `reversed`, expedição cancelada).
+- `strype-request-payout`: reserva o saldo no ledger e executa o repasse no adapter.
+
+**Arquitetura de Adapters** (`supabase/functions/_shared/strype/adapters.ts`): o `StrypeOrchestrator` só conversa com a interface `StrypeAdapter`. O `StrypeSandboxAdapter` é o padrão e simula aprovações/recusas instantâneas (Pix, Cartão e repasses). Para plugar um liquidante real, implemente `StrypeAdapter`, registre em `ADAPTERS` e ajuste `strype_accounts.provider` — o núcleo, as RPCs e o frontend não mudam. Sem as Edge Functions publicadas, o frontend usa um fallback RPC com o mesmo comportamento sandbox.
+
+### Checkout white-label e Painel Financeiro
+
+- **Checkout** (`/checkout/:token`, público): herda logo, cores dinâmicas e brilho da empresa vendedora; oferece QR Code Pix (com copia e cola gerado localmente e payload BR Code com CRC16), cartão tokenizado no cliente e confirmação em tempo real via Supabase Realtime (`strype_checkout_status`) com polling de segurança.
+- **Painel Financeiro** (`/strype`): saldo disponível e a receber, resumo de taxas, cobranças com ações de aprovar/recusar/estornar, extrato do livro-razão, fila de repasses, eventos com tentativas, webhooks e configuração da conta (taxa, prazo D+N, chave Pix).
+
+### Gatilho automático para Logística
+
+Quando uma transação muda para `approved`, um trigger cria a expedição em `shipments` com status **Pago**, resolve a zona de entrega pelo CEP (`delivery_zones`) e aplica a taxa correspondente. A tela **Expedição** (`/logistica`) avança o fluxo **Pago → Em Separação → Em Rota → Entregue**, dispara `logistics.order.dispatched` ao despachar e `logistics.order.delivered` na entrega. Estornos cancelam automaticamente a expedição vinculada.

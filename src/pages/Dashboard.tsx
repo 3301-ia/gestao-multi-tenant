@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, can } from '../lib/rbac'
-import { errorMessage, formatNumber } from '../lib/format'
+import { errorMessage, formatCurrency, formatNumber } from '../lib/format'
 import { getSegment } from '../lib/segments'
 import { useRealtimeRefresh } from '../lib/realtime'
 import type { InventoryForecast } from '../lib/types'
@@ -11,6 +11,9 @@ import {
   getDashboardStats,
   type DashboardStats,
 } from '../modules/dashboard/service'
+import { getAccount } from '../modules/strype/service'
+import { countOpenShipments } from '../modules/logistica/service'
+import type { StrypeAccount } from '../lib/types'
 
 export function DashboardPage() {
   const { company, role, profile, hasModule } = useAuth()
@@ -19,6 +22,8 @@ export function DashboardPage() {
 
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [forecast, setForecast] = useState<InventoryForecast | null>(null)
+  const [strypeAccount, setStrypeAccount] = useState<StrypeAccount | null>(null)
+  const [openShipments, setOpenShipments] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const showStock = hasModule('estoque') && can(role, 'stock.read')
@@ -27,23 +32,36 @@ export function DashboardPage() {
   const showPdv = hasModule('pdv_servicos') && can(role, 'pdv.read')
   const showLanchonete = hasModule('lanchonete') && can(role, 'lanchonete.read')
   const showCaldeira = hasModule('caldeira') && can(role, 'caldeira.read')
+  const showStrype = can(role, 'finance.read')
+  const showLogistics = can(role, 'logistics.read')
   const hasAnyCard =
-    showStock || showRequisitions || showChecklists || showPdv || showLanchonete || showCaldeira
+    showStock ||
+    showRequisitions ||
+    showChecklists ||
+    showPdv ||
+    showLanchonete ||
+    showCaldeira ||
+    showStrype ||
+    showLogistics
 
   const load = useCallback(async () => {
     if (!company) return
     try {
       setError(null)
-      const [statsData, forecastData] = await Promise.all([
+      const [statsData, forecastData, accountData, shipmentsData] = await Promise.all([
         getDashboardStats(company.id),
         showStock ? getDashboardForecast(company.id).catch(() => null) : Promise.resolve(null),
+        showStrype ? getAccount(company.id).catch(() => null) : Promise.resolve(null),
+        showLogistics ? countOpenShipments(company.id).catch(() => null) : Promise.resolve(null),
       ])
       setStats(statsData)
       setForecast(forecastData)
+      setStrypeAccount(accountData)
+      setOpenShipments(shipmentsData)
     } catch (e) {
       setError(errorMessage(e))
     }
-  }, [company, showStock])
+  }, [company, showStock, showStrype, showLogistics])
 
   useEffect(() => {
     void load()
@@ -59,6 +77,8 @@ export function DashboardPage() {
       'pdv_orders',
       'lanchonete_orders',
       'caldeira_production',
+      'strype_accounts',
+      'shipments',
     ],
     onChange: () => {
       void load()
@@ -146,6 +166,22 @@ export function DashboardPage() {
               <span className="stat-label">Produção ativa</span>
               <span className="stat-value">{stats?.active_production ?? '—'}</span>
               <span className="stat-hint">Painel Caldeira</span>
+            </Link>
+          )}
+          {showStrype && (
+            <Link to="/strype" className="stat-card">
+              <span className="stat-label">Saldo Strype disponível</span>
+              <span className="stat-value">{formatCurrency(strypeAccount?.available_balance ?? 0)}</span>
+              <span className="stat-hint">
+                a liberar {formatCurrency(strypeAccount?.pending_balance ?? 0)}
+              </span>
+            </Link>
+          )}
+          {showLogistics && (
+            <Link to="/logistica" className="stat-card">
+              <span className="stat-label">Expedições em aberto</span>
+              <span className="stat-value">{openShipments ?? '—'}</span>
+              <span className="stat-hint">Pago → Em Separação → Em Rota</span>
             </Link>
           )}
         </div>
