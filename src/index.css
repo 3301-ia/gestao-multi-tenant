@@ -3844,3 +3844,126 @@ textarea.input {
     min-height: 56px;
   }
 }
+
+/* ==========================================================================
+   Painel de Atendimento · Salão & Barbearia + Cross-sell Home Care
+   ========================================================================== */
+.alenka-highlight {
+  border-color: color-mix(in srgb, var(--brand-primary) 42%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--brand-primary) 8%, var(--card)) 0%, var(--card) 100%);
+  margin-bottom: 18px;
+}
+.alenka-head .badge { margin-bottom: 8px; }
+.alenka-head h2 { margin: 0 0 6px; font-size: 1.05rem; }
+.alenka-head p { margin: 0; max-width: 820px; }
+.alenka-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.alenka-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.alenka-item strong { font-size: 0.82rem; overflow-wrap: anywhere; }
+.alenka-item span { font-size: 0.74rem; color: var(--muted); }
+
+.salon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+.salon-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-width: 0;
+}
+.salon-card-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.salon-card h3 { margin: 0; font-size: 0.98rem; overflow-wrap: anywhere; }
+.salon-card p { margin: 0; font-size: 0.78rem; }
+.salon-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: auto;
+}
+.salon-metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  min-width: 0;
+}
+.salon-metrics span { font-size: 0.68rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.salon-metrics strong { font-size: 0.86rem; overflow-wrap: anywhere; }
+.salon-steps { font-size: 0.78rem; color: var(--muted); }
+.salon-steps summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.salon-steps ol { margin: 6px 0 0; padding-left: 18px; }
+.salon-steps li { margin-bottom: 3px; }
+.salon-actions {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 8px;
+  align-items: end;
+  padding-top: 4px;
+}
+.dose-input { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dose-input span { font-size: 0.7rem; color: var(--muted); }
+.dose-input input {
+  height: 40px;
+  width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--ink);
+}
+.salon-actions .btn { width: 100%; }
+
+.salon-quote { margin-top: 18px; }
+.quote-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.quote-head h2 { margin: 4px 0 12px; font-size: 1rem; }
+.cross-sell { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.cross-sell h3 { margin: 0 0 10px; font-size: 0.92rem; }
+.cross-sell-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.cross-sell-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  min-width: 0;
+}
+.cross-sell-item strong { font-size: 0.82rem; overflow-wrap: anywhere; }
+.cross-sell-item span { font-size: 0.72rem; color: var(--muted); }
+.strype-cross-sell .eyebrow { font-size: 0.7rem; }
+.strype-cross-sell h2 { margin: 4px 0 4px; font-size: 0.98rem; }
+.strype-cross-sell p { margin: 0 0 10px; font-size: 0.78rem; }
+
+@media (max-width: 640px) {
+  .salon-grid { grid-template-columns: 1fr; }
+  .alenka-strip { grid-template-columns: 1fr; }
+  .salon-actions { grid-template-columns: 78px minmax(0, 1fr); }
+  .dose-input input, .salon-actions .btn { height: 44px; }
+  .cross-sell-grid { grid-template-columns: 1fr; }
+}

@@ -25,6 +25,13 @@ function Icon({ children }: { children: ReactNode }) {
 }
 
 const ICONS = {
+  salon: (
+    <Icon>
+      <circle cx="6" cy="6" r="2.5" />
+      <circle cx="6" cy="18" r="2.5" />
+      <path d="M8 7.5 20 18M8 16.5 20 6" />
+    </Icon>
+  ),
   dashboard: (
     <Icon>
       <rect x="3" y="3" width="7" height="9" rx="1.5" />
@@ -155,6 +162,7 @@ const NAV_ITEMS: {
   { to: '/inteligencia', label: 'Inteligência', icon: ICONS.intelligence, permission: 'stock.read', module: 'estoque' },
   { to: '/strype', label: 'Strype', icon: ICONS.strype, permission: 'finance.read' },
   { to: '/logistica', label: 'Expedição', icon: ICONS.logistics, permission: 'logistics.read' },
+  { to: '/salao', label: 'Salão & Barbearia', icon: ICONS.salon },
   { to: '/totem-fila', label: 'Fila do Totem', icon: ICONS.totem, permission: 'pdv.read' },
   { to: '/sourcing', label: 'Radar de Ofertas', icon: ICONS.sourcing, permission: 'sourcing.read' },
   { to: '/dropshipping', label: 'Dropshipping', icon: ICONS.dropship, permission: 'dropship.read' },

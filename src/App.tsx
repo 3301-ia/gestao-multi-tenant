@@ -28,6 +28,7 @@ import { TotemPage } from './pages/Totem'
 import { TotemFilaPage } from './pages/TotemFila'
 import { SourcingPage } from './pages/Sourcing'
 import { DropshippingPage } from './pages/Dropshipping'
+import { SalaoPage } from './pages/Salao'
 
 export default function App() {
   return (
@@ -166,6 +167,7 @@ export default function App() {
                 </RequirePermission>
               }
             />
+            <Route path="salao" element={<SalaoPage />} />
             <Route
               path="totem-fila"
               element={

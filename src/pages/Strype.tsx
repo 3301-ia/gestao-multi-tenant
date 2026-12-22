@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { useAuth } from '../context/AuthContext'
 import { can } from '../lib/rbac'
 import { errorMessage, formatCurrency, formatDateTime, formatNumber } from '../lib/format'
+import { conglomeradoRequest } from '../lib/conglomerado/client'
 import { useRealtimeRefresh } from '../lib/realtime'
 import { buildPixQrSvg, formatCep, normalizePixPayload } from '../lib/pix'
 import type {
@@ -133,6 +134,9 @@ export function StrypePage() {
   const [lastCharge, setLastCharge] = useState<StrypeTransaction | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
+  // Cross-sell Home Care / revenda (curadoria Beauty B2B) no checkout Strype
+  const [crossSell, setCrossSell] = useState<Array<{ id: string; name: string; brand: string | null; price: number | null; resale_margin_percent: number | null }>>([])
+
   // Repasse
   const [payoutForm, setPayoutForm] = useState({ amount: '', pix_key: '' })
 
@@ -184,6 +188,15 @@ export function StrypePage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    if (!company) return
+    let cancelled = false
+    conglomeradoRequest<{ products: typeof crossSell }>(company.id, '/v1/salon/products?usage=home_care')
+      .then((res) => { if (!cancelled) setCrossSell((res.products ?? []).slice(0, 3)) })
+      .catch(() => undefined)
+    return () => { cancelled = true }
+  }, [company])
 
   // Libera automaticamente liquidações vencidas (D+N) ao abrir o painel
   useEffect(() => {
@@ -615,6 +628,38 @@ export function StrypePage() {
                       {busy ? 'Processando…' : 'Criar cobrança'}
                     </button>
                   </form>
+                </div>
+              )}
+
+              {crossSell.length > 0 && (
+                <div className="card strype-cross-sell">
+                  <span className="eyebrow">Cross-sell · Home Care / revenda</span>
+                  <h2>Leve junto no checkout</h2>
+                  <p className="muted">Sugestões da curadoria Beauty B2B com margem de revenda.</p>
+                  <div className="cross-sell-grid">
+                    {crossSell.map((item) => (
+                      <div key={item.id} className="cross-sell-item">
+                        <strong>{item.name}</strong>
+                        <span>
+                          {item.price != null ? formatCurrency(item.price) : '—'}
+                          {item.resale_margin_percent != null ? ` · ${item.resale_margin_percent}% margem` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn small"
+                          onClick={() =>
+                            setChargeForm((prev) => ({
+                              ...prev,
+                              amount: String(item.price ?? ''),
+                              description: `Revenda Home Care · ${item.name}`,
+                            }))
+                          }
+                        >
+                          Incluir na cobrança
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
