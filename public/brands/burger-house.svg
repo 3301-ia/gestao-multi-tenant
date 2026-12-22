@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Burger House">
+  <rect width="128" height="128" rx="30" fill="#D62828"/>
+  <path d="M26 54c0-16 17-26 38-26s38 10 38 26H26Z" fill="#FFB703"/>
+  <path d="M26 54h76c0 6-5 10-11 10H37c-6 0-11-4-11-10Z" fill="#7A1F12"/>
+  <path d="M32 70h64c2 0 4 2 4 4 0 12-13 22-36 22S28 86 28 74c0-2 2-4 4-4Z" fill="#FFB703"/>
+  <circle cx="45" cy="42" r="2.5" fill="#7A1F12"/>
+  <circle cx="64" cy="37" r="2.5" fill="#7A1F12"/>
+  <circle cx="83" cy="42" r="2.5" fill="#7A1F12"/>
+</svg>

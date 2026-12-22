@@ -10,7 +10,7 @@ import {
 import { useParams } from 'react-router-dom'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import { errorMessage, formatCurrency } from '../lib/format'
-import { hexToRgbString, isHexColor } from '../lib/branding'
+import { brandThemeTokens } from '../lib/branding'
 import { buildPixQrSvg, normalizePixPayload } from '../lib/pix'
 import type {
   StrypeCheckoutInfo,
@@ -176,22 +176,36 @@ export function TotemPage() {
   }, [checkout, autoResetSeconds])
 
   // Polling de segurança caso o Realtime não entregue o evento.
+  // Para assim que o pedido é confirmado (stage === 'success') para não
+  // reiniciar a contagem regressiva de auto-reset a cada tick.
   useEffect(() => {
-    if (!checkout || (checkout.status !== 'created' && checkout.status !== 'processing')) return
+    if (
+      stage === 'success' ||
+      !checkout ||
+      (checkout.status !== 'created' && checkout.status !== 'processing')
+    ) {
+      return
+    }
+    let stopped = false
     const timer = window.setInterval(() => {
+      if (stopped) return
       void (async () => {
         try {
           const fresh = await getTotemOrder(checkout.token)
           if (fresh && fresh.status !== 'cancelado') {
+            stopped = true
+            window.clearInterval(timer)
             setTotemOrder(fresh)
             setStage('success')
             setCountdown(Math.max(3, autoResetSeconds))
             return
           }
           const info = await getCheckout(checkout.token)
-          if (!info) return
+          if (!info || stopped) return
           setCheckout((prev) => (prev ? { ...prev, status: info.status } : prev))
           if (info.status === 'approved') {
+            stopped = true
+            window.clearInterval(timer)
             const order = await getTotemOrder(checkout.token)
             if (order) setTotemOrder(order)
             setStage('success')
@@ -202,8 +216,11 @@ export function TotemPage() {
         }
       })()
     }, 2500)
-    return () => window.clearInterval(timer)
-  }, [checkout, autoResetSeconds])
+    return () => {
+      stopped = true
+      window.clearInterval(timer)
+    }
+  }, [checkout, autoResetSeconds, stage])
 
   // Contagem regressiva para reiniciar o totem após a retirada.
   useEffect(() => {
@@ -223,17 +240,16 @@ export function TotemPage() {
 
   const style = useMemo<CSSProperties>(() => {
     const c = store?.company
-    const primary = isHexColor(c?.primary_color) ? c!.primary_color : '#b45309'
-    const secondary = isHexColor(c?.secondary_color) ? c!.secondary_color : '#1c1813'
-    const accent = isHexColor(c?.accent_color) ? c!.accent_color : '#e08a2e'
-    return {
-      ['--co-primary' as string]: primary,
-      ['--co-primary-rgb' as string]: hexToRgbString(primary),
-      ['--co-secondary' as string]: secondary,
-      ['--co-secondary-rgb' as string]: hexToRgbString(secondary),
-      ['--co-accent' as string]: accent,
-      ['--co-accent-rgb' as string]: hexToRgbString(accent),
+    const tokens = brandThemeTokens(
+      c
+        ? { primary: c.primary_color, secondary: c.secondary_color, accent: c.accent_color }
+        : null,
+    )
+    const mapped: Record<string, string> = {}
+    for (const [name, value] of Object.entries(tokens)) {
+      mapped[name.replace(/^--brand-/, '--co-')] = value
     }
+    return mapped as CSSProperties
   }, [store?.company])
 
   const filteredCatalog = useMemo(() => {
@@ -410,7 +426,22 @@ export function TotemPage() {
       <div className="totem-glow" aria-hidden="true" />
 
       {stage === 'idle' && (
-        <div className="totem-welcome">
+        <div className={`totem-welcome${company.welcome_video_url ? ' has-video' : ''}`}>
+          {company.welcome_video_url ? (
+            <video
+              className="totem-welcome-video"
+              src={company.welcome_video_url}
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="metadata"
+              aria-hidden="true"
+              onError={(event) => {
+                event.currentTarget.style.display = 'none'
+              }}
+            />
+          ) : null}
           <div className="totem-welcome-inner">
             <div className="totem-hero-logo">
               {company.logo_url ? (

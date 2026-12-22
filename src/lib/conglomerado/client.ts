@@ -34,6 +34,25 @@ export interface CompanyIntegration {
 
 const integrationCache = new Map<string, CompanyIntegration>()
 
+/** Limpa caches em memória do client (troca de empresa / logout). */
+export function resetConglomeradoClientCache(): void {
+  integrationCache.clear()
+}
+
+export class ConglomeradoApiError extends Error {
+  status: number
+  code: string
+  details: unknown
+
+  constructor(message: string, status: number, code = 'api_error', details: unknown = null) {
+    super(message)
+    this.name = 'ConglomeradoApiError'
+    this.status = status
+    this.code = code
+    this.details = details
+  }
+}
+
 async function readIntegration(companyId: string): Promise<CompanyIntegration | null> {
   const { data, error } = await supabase
     .from('company_integrations')
@@ -89,14 +108,82 @@ interface RequestOptions {
   headers?: Record<string, string>
 }
 
-async function parseError(res: Response): Promise<string> {
+async function parseError(res: Response): Promise<ConglomeradoApiError> {
+  let payload: { error?: string; code?: string } | null = null
   try {
-    const payload = (await res.json()) as { error?: string }
-    if (payload?.error) return payload.error
+    payload = (await res.json()) as { error?: string; code?: string }
   } catch {
     // corpo não-JSON
   }
-  return `Erro ${res.status} no Servidor do Conglomerado`
+  const serverMessage = payload?.error
+  if (res.status === 401) {
+    return new ConglomeradoApiError(
+      'Sua sessão expirou. Entre novamente para continuar.',
+      401,
+      'unauthorized',
+      payload,
+    )
+  }
+  if (res.status === 403) {
+    return new ConglomeradoApiError(
+      serverMessage || 'Seu perfil não tem permissão para esta operação.',
+      403,
+      'forbidden',
+      payload,
+    )
+  }
+  if (res.status === 404) {
+    return new ConglomeradoApiError(
+      serverMessage || 'Registro não encontrado no Servidor do Conglomerado.',
+      404,
+      'not_found',
+      payload,
+    )
+  }
+  if (res.status === 409) {
+    return new ConglomeradoApiError(
+      serverMessage || 'Operação conflitante. Atualize a página e tente novamente.',
+      409,
+      'conflict',
+      payload,
+    )
+  }
+  if (res.status >= 500) {
+    return new ConglomeradoApiError(
+      'O Servidor do Conglomerado está indisponível no momento. Tente novamente em instantes.',
+      res.status,
+      'server_error',
+      payload,
+    )
+  }
+  return new ConglomeradoApiError(
+    serverMessage || `Erro ${res.status} no Servidor do Conglomerado`,
+    res.status,
+    payload?.code ?? 'api_error',
+    payload,
+  )
+}
+
+async function fetchConglomerado(path: string, init: RequestInit): Promise<Response> {
+  let res: Response
+  try {
+    res = await fetch(conglomeradoUrl(path), init)
+  } catch {
+    throw new ConglomeradoApiError(
+      'Não foi possível conectar ao Servidor do Conglomerado. Verifique sua conexão e tente novamente.',
+      0,
+      'network_error',
+    )
+  }
+  if (!res.ok) {
+    const error = await parseError(res)
+    if (error.status === 401 && typeof window !== 'undefined') {
+      resetConglomeradoClientCache()
+      window.dispatchEvent(new CustomEvent('saas:session-expired'))
+    }
+    throw error
+  }
+  return res
 }
 
 /** Chamada autenticada (pk_ + JWT do usuário) em nome de uma empresa. */
@@ -109,7 +196,7 @@ export async function conglomeradoRequest<T>(
   const { data: sessionData } = await supabase.auth.getSession()
   const token = sessionData.session?.access_token
   if (!token) throw new Error('Sessão expirada: faça login novamente')
-  const res = await fetch(conglomeradoUrl(path), {
+  const res = await fetchConglomerado(path, {
     method: options.method ?? 'GET',
     headers: {
       'Content-Type': 'application/json',
@@ -120,19 +207,17 @@ export async function conglomeradoRequest<T>(
     },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   })
-  if (!res.ok) throw new Error(await parseError(res))
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
 
 /** Chamada pública (checkout por token), sem API key nem sessão. */
 export async function conglomeradoPublic<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const res = await fetch(conglomeradoUrl(path), {
+  const res = await fetchConglomerado(path, {
     method: options.method ?? 'GET',
     headers: { 'Content-Type': 'application/json', ...(options.headers ?? {}) },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   })
-  if (!res.ok) throw new Error(await parseError(res))
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }

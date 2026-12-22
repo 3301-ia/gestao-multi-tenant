@@ -301,7 +301,7 @@ export function Layout() {
           </div>
         </header>
 
-        <main className="content">
+        <main className="content" key={company?.id ?? 'sem-empresa'}>
           <Outlet />
         </main>
       </div>

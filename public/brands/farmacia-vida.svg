@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Farmácia Vida">
+  <rect width="128" height="128" rx="30" fill="#0057B8"/>
+  <circle cx="64" cy="64" r="38" fill="#ffffff" opacity="0.14"/>
+  <rect x="52" y="30" width="24" height="68" rx="8" fill="#ffffff"/>
+  <rect x="30" y="52" width="68" height="24" rx="8" fill="#ffffff"/>
+  <rect x="56" y="36" width="16" height="56" rx="5" fill="#E63946"/>
+  <rect x="36" y="56" width="56" height="16" rx="5" fill="#E63946"/>
+</svg>

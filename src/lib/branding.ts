@@ -483,8 +483,39 @@ export async function processLogoFile(file: File): Promise<ProcessedLogo> {
   }
 }
 
-export function applyBrandTheme(colors: BrandColors | null): void {
-  const root = document.documentElement
+function channelLuminance(channel: number): number {
+  const c = channel / 255
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+}
+
+/** Luminância relativa WCAG 2.x de uma cor hexadecimal. */
+export function relativeLuminance(hex: string): number {
+  const [r, g, b] = hexToRgb(hex)
+  return 0.2126 * channelLuminance(r) + 0.7152 * channelLuminance(g) + 0.0722 * channelLuminance(b)
+}
+
+/** Razão de contraste WCAG entre duas cores (1 a 21). */
+export function contrastRatio(foreground: string, background: string): number {
+  const a = relativeLuminance(foreground)
+  const b = relativeLuminance(background)
+  const lighter = Math.max(a, b)
+  const darker = Math.min(a, b)
+  return (lighter + 0.05) / (darker + 0.05)
+}
+
+const DARK_INK = '#0b0b0c'
+const LIGHT_INK = '#ffffff'
+
+/** Escolhe texto claro ou escuro com maior contraste WCAG sobre a cor informada. */
+export function contrastText(background: string): string {
+  if (!isHexColor(background)) return LIGHT_INK
+  return contrastRatio(LIGHT_INK, background) >= contrastRatio(DARK_INK, background)
+    ? LIGHT_INK
+    : DARK_INK
+}
+
+/** Conjunto de variáveis CSS da marca (tema + contraste automático). */
+export function brandThemeTokens(colors: BrandColors | null): Record<string, string> {
   const palette = colors ?? DEFAULT_BRAND_COLORS
   const primary = isHexColor(palette.primary) ? palette.primary : DEFAULT_BRAND_COLORS.primary
   const secondary = isHexColor(palette.secondary)
@@ -492,10 +523,24 @@ export function applyBrandTheme(colors: BrandColors | null): void {
     : DEFAULT_BRAND_COLORS.secondary
   const accent = isHexColor(palette.accent) ? palette.accent : DEFAULT_BRAND_COLORS.accent
 
-  root.style.setProperty('--brand-primary', primary)
-  root.style.setProperty('--brand-primary-rgb', hexToRgbString(primary))
-  root.style.setProperty('--brand-secondary', secondary)
-  root.style.setProperty('--brand-secondary-rgb', hexToRgbString(secondary))
-  root.style.setProperty('--brand-accent', accent)
-  root.style.setProperty('--brand-accent-rgb', hexToRgbString(accent))
+  return {
+    '--brand-primary': primary,
+    '--brand-primary-rgb': hexToRgbString(primary),
+    '--brand-secondary': secondary,
+    '--brand-secondary-rgb': hexToRgbString(secondary),
+    '--brand-accent': accent,
+    '--brand-accent-rgb': hexToRgbString(accent),
+    '--brand-on-primary': contrastText(primary),
+    '--brand-on-secondary': contrastText(secondary),
+    '--brand-on-accent': contrastText(accent),
+    '--brand-primary-soft': `rgba(${hexToRgbString(primary)}, 0.12)`,
+    '--brand-primary-ring': `rgba(${hexToRgbString(primary)}, 0.32)`,
+    '--brand-primary-strong': `color-mix(in srgb, ${primary} 78%, #000)`,
+  }
+}
+
+export function applyBrandTheme(colors: BrandColors | null): void {
+  const root = document.documentElement
+  const tokens = brandThemeTokens(colors)
+  for (const [name, value] of Object.entries(tokens)) root.style.setProperty(name, value)
 }

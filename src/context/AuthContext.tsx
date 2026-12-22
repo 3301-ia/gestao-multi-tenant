@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -12,6 +13,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import type { Company, CompanyModule, Membership, Profile, Role } from '../lib/types'
 import type { ModuleKey } from '../lib/segments'
 import { applyBrandTheme } from '../lib/branding'
+import { resetConglomeradoClientCache } from '../lib/conglomerado/client'
 import { setTelemetryContext } from '../lib/telemetry'
 
 interface AuthContextValue {
@@ -145,6 +147,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
+    resetConglomeradoClientCache()
+    applyBrandTheme(null)
     await supabase.auth.signOut()
   }, [])
 
@@ -155,7 +159,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const activeCompany =
     memberships.find((m) => m.company_id === selectedCompanyId)?.company ?? null
 
-  useEffect(() => {
+  // Aplica a paleta antes do paint para não piscar o tema da empresa anterior.
+  useLayoutEffect(() => {
     if (!activeCompany) {
       applyBrandTheme(null)
       return
@@ -171,6 +176,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     activeCompany?.secondary_color,
     activeCompany?.accent_color,
   ])
+
+  // Troca de empresa: limpa cache em memória do client do conglomerado.
+  useEffect(() => {
+    resetConglomeradoClientCache()
+  }, [selectedCompanyId])
+
+  // Sessão expirada no Servidor do Conglomerado (401): encerra a sessão local com elegância.
+  useEffect(() => {
+    const onExpired = () => {
+      void supabase.auth.signOut()
+    }
+    window.addEventListener('saas:session-expired', onExpired)
+    return () => window.removeEventListener('saas:session-expired', onExpired)
+  }, [])
 
   useEffect(() => {
     if (!isSupabaseConfigured) return

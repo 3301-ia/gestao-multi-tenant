@@ -1,3 +1,34 @@
+/* ------------------------------------------------------------------ */
+/* Design tokens unificados do ecossistema (espelhados no Painel Master) */
+/* ------------------------------------------------------------------ */
+:root {
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  --text-xs: 11.5px;
+  --text-sm: 12.5px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 26px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-xs: 8px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
+  --t-fast: 120ms ease;
+  --t-base: 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-slow: 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  --focus-ring: 0 0 0 3px rgba(var(--brand-primary-rgb), 0.35);
+}
+
 :root {
   --bg: #f6f3ed;
   --bg-soft: #17140f;
@@ -581,7 +612,7 @@ textarea.input {
     color-mix(in srgb, var(--brand-accent) 48%, var(--brand-primary)) 100%
   );
   border-color: color-mix(in srgb, var(--brand-primary) 78%, #000);
-  color: #fffaf4;
+  color: var(--brand-on-primary, #fffaf4);
   box-shadow:
     0 0 0 1px rgba(var(--brand-primary-rgb), 0.35),
     0 10px 22px -12px rgba(var(--brand-primary-rgb), 0.8),
@@ -2316,9 +2347,13 @@ textarea.input {
 .totem-btn.small { min-height: 40px; padding: 8px 16px; font-size: 14px; border-radius: 12px; }
 
 .totem-btn.primary {
-  color: #fff;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--co-on-primary, #fff);
   background: linear-gradient(135deg, var(--co-primary, #b45309), color-mix(in srgb, var(--co-primary, #b45309) 58%, var(--co-accent, #e08a2e)));
   box-shadow: 0 18px 36px -16px rgba(var(--co-primary-rgb, 180, 83, 9), 0.9);
+  transition: transform var(--t-fast), box-shadow var(--t-base), filter var(--t-base);
 }
 .totem-btn.primary:hover:not(:disabled) { filter: brightness(1.05); }
 
@@ -2384,7 +2419,7 @@ textarea.input {
   cursor: pointer;
 }
 .totem-chip.active {
-  color: #fff;
+  color: var(--co-on-primary, #fff);
   border-color: transparent;
   background: var(--co-primary, #b45309);
   box-shadow: 0 10px 22px -12px rgba(var(--co-primary-rgb, 180, 83, 9), 0.9);
@@ -2415,7 +2450,7 @@ textarea.input {
   cursor: pointer;
 }
 .totem-cat.active {
-  color: #fff;
+  color: var(--co-on-primary, #fff);
   border-color: transparent;
   background: var(--co-secondary, #1c1813);
 }
@@ -3019,5 +3054,173 @@ textarea.input {
   }
   .dropship-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Imersão white-label: anel de luz, shimmer, vídeo de boas-vindas     */
+/* ------------------------------------------------------------------ */
+.totem-btn.primary::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  border-radius: inherit;
+  padding: 2px;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 210deg,
+    rgba(var(--co-accent-rgb, 224, 138, 46), 0.95) 290deg,
+    var(--co-accent, #e08a2e) 330deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: totemLightRing 4.8s linear infinite;
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+.totem-btn.primary::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -70%;
+  width: 45%;
+  z-index: -1;
+  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.34) 50%, transparent 100%);
+  transform: skewX(-18deg);
+  animation: totemSheen 6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.totem-btn.primary:disabled::before,
+.totem-btn.primary:disabled::after {
+  animation: none;
+  opacity: 0;
+}
+
+@keyframes totemLightRing {
+  to { transform: rotate(1turn); }
+}
+
+@keyframes totemSheen {
+  0%, 58% { left: -70%; }
+  78%, 100% { left: 130%; }
+}
+
+.totem-chip,
+.totem-cat {
+  transition: transform var(--t-fast), background var(--t-base), color var(--t-base), box-shadow var(--t-base);
+}
+
+.totem-chip:hover,
+.totem-cat:hover {
+  transform: translateY(-1px);
+}
+
+.totem-chip.active {
+  box-shadow: 0 0 0 1px rgba(var(--co-primary-rgb, 180, 83, 9), 0.35), 0 12px 26px -14px rgba(var(--co-primary-rgb, 180, 83, 9), 0.9);
+}
+
+/* Vídeo de boas-vindas: camada de fundo que nunca bloqueia a abertura do catálogo */
+.totem-welcome-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  opacity: 0.5;
+  filter: saturate(1.05) contrast(1.02);
+  pointer-events: none;
+}
+
+.totem-welcome.has-video::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(90% 70% at 50% 40%, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.88) 78%),
+    linear-gradient(180deg, rgba(var(--co-primary-rgb, 180, 83, 9), 0.18), transparent 55%);
+  pointer-events: none;
+}
+
+.totem-welcome.has-video .totem-welcome-inner {
+  position: relative;
+  z-index: 1;
+}
+
+.totem-hero-logo {
+  animation: totemLogoFloat 5s ease-in-out infinite;
+}
+
+@keyframes totemLogoFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+/* Alvos de toque confortáveis (mín. 44px) em telas touch/mobile */
+@media (max-width: 900px), (pointer: coarse) {
+  .totem-btn { min-height: 56px; }
+  .totem-btn.small { min-height: 44px; }
+  .totem-chip, .totem-cat { min-height: 48px; }
+  .totem-clear { min-height: 44px; padding: 8px 10px; }
+  .totem-qty button { min-width: 44px; min-height: 44px; }
+  .btn, .chip { min-height: 44px; }
+}
+
+@media (max-width: 620px) {
+  .totem-catalog { padding: 12px; }
+  .totem-topbar { flex-wrap: wrap; }
+  .totem-welcome { padding: 28px 16px; }
+  .totem-hero-logo { width: 104px; height: 104px; border-radius: 30px; }
+  .totem-queue { grid-template-columns: minmax(0, 1fr); }
+  .totem-page, .totem-welcome, .totem-catalog { overflow-x: hidden; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .totem-btn.primary::before,
+  .totem-btn.primary::after,
+  .totem-hero-logo {
+    animation: none;
+  }
+}
+
+
+/* Mobile: topbar e ações sem overflow horizontal */
+@media (max-width: 640px) {
+  .topbar {
+    height: auto;
+    min-height: 62px;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 14px;
+  }
+  .company-box {
+    min-width: 0;
+    flex: 1 1 140px;
+  }
+  .company-box .input,
+  .company-box select {
+    max-width: 100%;
+  }
+  .user-box {
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .page-head .page-actions,
+  .page-head .strype-row-actions {
+    flex-wrap: wrap;
+  }
+  .totem-filters {
+    flex-wrap: wrap;
   }
 }

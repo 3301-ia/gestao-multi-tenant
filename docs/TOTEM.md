@@ -2,9 +2,23 @@
 
 O Totem é um quiosque público (`#/totem/:company_slug`) que herda a identidade visual da empresa (logo, cores, glassmorphism) e aceita pagamento via Strype (Pix ou cartão sandbox). O quiosque, o catálogo (`totem_catalog`), a fila operacional e a senha de retirada vivem no **SaaS**; o processamento do pagamento vive no **Servidor do Conglomerado**.
 
+## 0. Perfis de marca de demonstração (seed)
+
+`supabase/seed.sql` inclui três marcas fictícias de alto contraste, com logotipos vetoriais em `public/brands/*.svg`:
+
+| Slug | Segmento | Paleta | Uso |
+|---|---|---|---|
+| `burger-house-demo` | Alimentação | vermelho `#d62828` + amarelo `#ffb703` | fast-food |
+| `farmacia-vida-demo` | Comércio | azul `#0057b8` + vermelho `#e63946` | farmácia |
+| `boutique-atelier-demo` | Comércio | preto `#2f2a26` + dourado `#c9a227` | boutique sóbria |
+
+A paleta da logo é extraída/processada no cadastro (`src/lib/branding.ts`), aplicada em variáveis CSS globais (`--brand-*`) e replicada no quiosque (`--co-*`), com **contraste automático WCAG** (`--brand-on-primary`, `--brand-on-secondary`, `--brand-on-accent`) para texto e botões.
+
 ## 1. Interface (`#/totem/:company_slug`)
 
 - Modo kiosk full-screen com tela de descanso, catálogo multi-segmento, adicionais, observações e carrinho lateral.
+- Boas-vindas com vídeo opcional do Supabase Storage (`welcome_video_url`, `preload="metadata"`, autoplay mudo em loop, fallback silencioso) que nunca bloqueia a abertura do catálogo.
+- Anel de luz animado + brilho discreto nos CTAs principais, alvos de toque de 44–56px e layout responsivo (kiosk 1080×1920, desktop 1440, mobile 390).
 - Pagamento Pix (BR Code local com CRC16) ou cartão tokenizado; polling do checkout a cada 5s até aprovar/recusar.
 - Após aprovar, exibe a senha de retirada e reinicia sozinho (`totem_settings.auto_reset_seconds`).
 - Fila operacional em `#/totem-fila` (Pago → Em preparo → Pronto → Entregue).
