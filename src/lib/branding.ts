@@ -514,6 +514,24 @@ export function contrastText(background: string): string {
     : DARK_INK
 }
 
+/** Escurece a cor (em direção à tinta escura) até atingir contraste WCAG AA sobre fundo claro. */
+export function readableOnLight(
+  foreground: string,
+  background = '#f1ece2',
+  minRatio = 4.5,
+): string {
+  const base = isHexColor(foreground) ? foreground : DEFAULT_BRAND_COLORS.secondary
+  if (contrastRatio(base, background) >= minRatio) return base
+  const [r, g, b] = hexToRgb(base)
+  const [dr, dg, db] = hexToRgb(DARK_INK)
+  for (let step = 1; step <= 20; step += 1) {
+    const t = step / 20
+    const candidate = rgbToHex(r + (dr - r) * t, g + (dg - g) * t, b + (db - b) * t)
+    if (contrastRatio(candidate, background) >= minRatio) return candidate
+  }
+  return DARK_INK
+}
+
 /** Conjunto de variáveis CSS da marca (tema + contraste automático). */
 export function brandThemeTokens(colors: BrandColors | null): Record<string, string> {
   const palette = colors ?? DEFAULT_BRAND_COLORS

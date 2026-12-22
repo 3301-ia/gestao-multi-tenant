@@ -74,8 +74,17 @@ export function TotemFilaPage() {
   })
 
   const visible = useMemo(() => {
-    if (filter === 'todos') return orders.filter((o) => o.status !== 'entregue' && o.status !== 'cancelado')
-    return orders.filter((o) => o.status === filter)
+    const base =
+      filter === 'todos'
+        ? orders.filter((o) => o.status !== 'entregue' && o.status !== 'cancelado')
+        : orders.filter((o) => o.status === filter)
+    // FIFO: o pedido mais antigo (paid_at) é sempre o primeiro da fila.
+    return [...base].sort((a, b) => {
+      const ta = a.paid_at ? new Date(a.paid_at).getTime() : 0
+      const tb = b.paid_at ? new Date(b.paid_at).getTime() : 0
+      if (ta !== tb) return ta - tb
+      return a.code.localeCompare(b.code)
+    })
   }, [orders, filter])
 
   const readyCount = orders.filter((o) => o.status === 'pronto').length
@@ -121,7 +130,10 @@ export function TotemFilaPage() {
           <p className="muted">Pedidos pagos no autoatendimento, em tempo real. Avance o status para chamar o cliente.</p>
         </div>
         <div className="strype-row-actions">
-          <span className={`badge ${connected ? 'badge-green' : 'badge-amber'}`}>
+          <span
+            className={`badge totem-fila-status ${connected ? 'badge-green' : 'badge-amber'}`}
+            aria-live="polite"
+          >
             {connected ? '● Realtime ativo' : '○ Reconectando…'}
           </span>
           {kioskPath && (

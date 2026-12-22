@@ -25,7 +25,8 @@ Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / S
 │   │   ├── 0005_autonomy.sql          # realtime, criptografia, previsão, telemetria e índices
 │   │   ├── 0006_conglomerado_integration.sql # integração por empresa, espelho de pagamentos/expedições, zonas de entrega
 │   │   ├── 0007_totem_self_service.sql # Totem standalone (pedido materializado por webhook)
-│   │   └── 0008_sourcing_dropship_client.sql # catálogo dropshipping + espelho de ordens + snapshot do Totem
+│   │   ├── 0008_sourcing_dropship_client.sql # catálogo dropshipping + espelho de ordens + snapshot do Totem
+│   │   └── 0009_totem_fifo.sql       # fila do Totem em FIFO (mais antigo primeiro)
 │   ├── functions/
 │   │   ├── ai-insights/               # Edge Function opcional de narrativa via LLM
 │   │   ├── conglomerado-provision/    # provisiona tenant/chaves no Servidor do Conglomerado
@@ -57,6 +58,7 @@ Módulos disponíveis: **Estoque**, **Requisições**, **Checklists**, **PDV / S
    - `supabase/migrations/0006_conglomerado_integration.sql`
    - `supabase/migrations/0007_totem_self_service.sql`
    - `supabase/migrations/0008_sourcing_dropship_client.sql`
+   - `supabase/migrations/0009_totem_fifo.sql`
    - (opcional) `supabase/seed.sql`
 3. Em **Project Settings → API**, copie a **Project URL** e a **anon public key**.
 

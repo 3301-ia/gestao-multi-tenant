@@ -10,7 +10,7 @@ import {
 import { useParams } from 'react-router-dom'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import { errorMessage, formatCurrency } from '../lib/format'
-import { brandThemeTokens } from '../lib/branding'
+import { brandThemeTokens, readableOnLight } from '../lib/branding'
 import { buildPixQrSvg, normalizePixPayload } from '../lib/pix'
 import type {
   StrypeCheckoutInfo,
@@ -102,6 +102,14 @@ export function TotemPage() {
   const [copied, setCopied] = useState(false)
   const [countdown, setCountdown] = useState(0)
   const resetTimerRef = useRef<number | null>(null)
+  const pageRef = useRef<HTMLDivElement | null>(null)
+
+  // O quiosque rola internamente (overflow hidden) durante o catálogo/pagamento;
+  // ao trocar de etapa voltamos ao topo para a nova tela nunca nascer deslocada.
+  useEffect(() => {
+    pageRef.current?.scrollTo({ top: 0 })
+    window.scrollTo(0, 0)
+  }, [stage])
 
   const resetKiosk = useCallback(() => {
     if (resetTimerRef.current) window.clearTimeout(resetTimerRef.current)
@@ -249,6 +257,12 @@ export function TotemPage() {
     for (const [name, value] of Object.entries(tokens)) {
       mapped[name.replace(/^--brand-/, '--co-')] = value
     }
+    // Subtítulo sobre o fundo claro do quiosque: garante contraste WCAG AA (>= 4.5:1).
+    mapped['--co-on-light'] = readableOnLight(
+      c?.secondary_color ?? '#1c1813',
+      '#f1ece2',
+      4.5,
+    )
     return mapped as CSSProperties
   }, [store?.company])
 
@@ -422,7 +436,7 @@ export function TotemPage() {
       : null
 
   return (
-    <div className="totem-page" style={style}>
+    <div className="totem-page" style={style} ref={pageRef}>
       <div className="totem-glow" aria-hidden="true" />
 
       {stage === 'idle' && (

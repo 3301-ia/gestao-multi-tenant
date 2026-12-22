@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { can, ROLE_LABELS, type Permission } from '../lib/rbac'
@@ -180,6 +180,11 @@ export function Layout() {
   const location = useLocation()
   const realtimeConnected = useRealtimeConnected()
   const segment = getSegment(company?.segment)
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  useEffect(() => {
+    setMenuOpen(false)
+  }, [location.pathname])
 
   const navStartRef = useRef(typeof performance !== 'undefined' ? performance.now() : 0)
   useEffect(() => {
@@ -202,7 +207,7 @@ export function Layout() {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      <aside id="menu-lateral" className={`sidebar${menuOpen ? ' open' : ''}`}>
         <div className="brand">
           <span className={`brand-mark${company?.logo_url ? ' has-logo' : ''}`}>
             {company?.logo_url ? (
@@ -224,6 +229,16 @@ export function Layout() {
             <div className="brand-title">Gestão</div>
             <div className="brand-sub">multi-segmento</div>
           </div>
+          <button
+            type="button"
+            className="sidebar-close"
+            aria-label="Fechar menu"
+            onClick={() => setMenuOpen(false)}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
         </div>
 
         <nav className="nav">
@@ -252,9 +267,26 @@ export function Layout() {
           </div>
         </div>
       </aside>
+      <div
+        className={`sidebar-backdrop${menuOpen ? ' open' : ''}`}
+        onClick={() => setMenuOpen(false)}
+        aria-hidden="true"
+      />
 
       <div className="main-area">
         <header className="topbar">
+          <button
+            type="button"
+            className="menu-toggle"
+            aria-label="Abrir menu"
+            aria-controls="menu-lateral"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(true)}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
           <div className="company-box">
             {memberships.length > 1 ? (
               <select

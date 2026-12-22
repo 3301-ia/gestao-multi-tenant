@@ -18,10 +18,10 @@ A paleta da logo é extraída/processada no cadastro (`src/lib/branding.ts`), ap
 
 - Modo kiosk full-screen com tela de descanso, catálogo multi-segmento, adicionais, observações e carrinho lateral.
 - Boas-vindas com vídeo opcional do Supabase Storage (`welcome_video_url`, `preload="metadata"`, autoplay mudo em loop, fallback silencioso) que nunca bloqueia a abertura do catálogo.
-- Anel de luz animado + brilho discreto nos CTAs principais, alvos de toque de 44–56px e layout responsivo (kiosk 1080×1920, desktop 1440, mobile 390).
+- CTA principal com gradiente sólido da marca (sem anel/sheen que recorte o botão), subtítulo com contraste WCAG AA sobre o fundo claro (`--co-on-light`), alvos de toque de 44–56px e layout responsivo (kiosk vertical 1080×1920 com bloco central e cartão de senha ampliados, desktop 1440, mobile 390).
 - Pagamento Pix (BR Code local com CRC16) ou cartão tokenizado; polling do checkout a cada 5s até aprovar/recusar.
 - Após aprovar, exibe a senha de retirada e reinicia sozinho (`totem_settings.auto_reset_seconds`).
-- Fila operacional em `#/totem-fila` (Pago → Em preparo → Pronto → Entregue).
+- Fila operacional em `#/totem-fila` (Pago → Em preparo → Pronto → Entregue), ordenada em **FIFO** (pedido mais antigo por `paid_at` primeiro); no mobile a navegação lateral vira drawer acionado pelo menu no cabeçalho.
 
 ## 2. Fluxo de cobrança
 
@@ -46,7 +46,7 @@ A paleta da logo é extraída/processada no cadastro (`src/lib/branding.ts`), ap
 | `totem_prepare_order` | Precifica o carrinho e devolve snapshot (service_role) |
 | `totem_on_payment_approved` / `totem_on_payment_refunded` | Materializa/cancela o pedido (service_role) |
 | `totem_get_store` / `totem_get_order` | Leitura pública por slug/token |
-| `totem_advance_order` / `list_totem_orders` | Operação da fila (autenticado) |
+| `totem_advance_order` / `list_totem_orders` | Operação da fila (autenticado; `list_totem_orders` em FIFO desde `0009_totem_fifo.sql`) |
 
 ## 4. Configuração
 
