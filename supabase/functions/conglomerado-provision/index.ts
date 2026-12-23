@@ -49,11 +49,11 @@ Deno.serve(async (req) => {
     const companyId = body.company_id
     if (!companyId) return json({ error: 'company_id obrigatório' }, 400)
 
-    const { data: allowed } = await userClient.rpc('has_company_role', {
-      p_company_id: companyId,
-      p_roles: ['admin', 'gestor'],
+    const { data: allowed, error: roleError } = await userClient.rpc('has_company_role', {
+      cid: companyId,
+      roles: ['admin', 'gestor'],
     })
-    if (!allowed) return json({ error: 'Sem permissão para provisionar a empresa' }, 403)
+    if (roleError || !allowed) return json({ error: 'Sem permissão para provisionar a empresa' }, 403)
 
     const service = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } })
     const existing = await service
