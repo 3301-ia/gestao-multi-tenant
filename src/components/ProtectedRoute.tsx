@@ -26,19 +26,31 @@ export function ConfigWarning() {
   )
 }
 
+function LoadingScreen({ label }: { label: string }) {
+  return (
+    <div className="center-screen" role="status" aria-live="polite" aria-busy="true">
+      <div className="card" style={{ maxWidth: 380, textAlign: 'center' }}>
+        <div className="spinner" aria-hidden="true" />
+        <h2 style={{ marginTop: 16, marginBottom: 6 }}>{label}</h2>
+        <p className="muted small">Preparando sua empresa e conexões…</p>
+      </div>
+    </div>
+  )
+}
+
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { session, loading, configured } = useAuth()
   const location = useLocation()
 
   if (!configured) return <ConfigWarning />
-  if (loading) return <div className="center-screen">Carregando…</div>
+  if (loading) return <LoadingScreen label="Carregando sua sessão…" />
   if (!session) return <Navigate to="/login" replace state={{ from: location }} />
   return <>{children}</>
 }
 
 export function RequireCompany({ children }: { children: ReactNode }) {
   const { company, loading } = useAuth()
-  if (loading) return <div className="center-screen">Carregando…</div>
+  if (loading) return <LoadingScreen label="Carregando sua empresa…" />
   if (!company) return <Navigate to="/onboarding" replace />
   return <>{children}</>
 }

@@ -3967,3 +3967,26 @@ textarea.input {
   .dose-input input, .salon-actions .btn { height: 44px; }
   .cross-sell-grid { grid-template-columns: 1fr; }
 }
+
+/* Feedback de carregamento / aquecimento do servidor Free */
+.spinner {
+  width: 34px;
+  height: 34px;
+  margin: 0 auto;
+  border-radius: 50%;
+  border: 3px solid var(--line);
+  border-top-color: var(--primary, #16a34a);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.sourcing-live-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin: 12px 0;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 0.86rem;
+}

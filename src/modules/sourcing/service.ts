@@ -1,6 +1,8 @@
 import { supabase } from '../../lib/supabase'
+import { conglomeradoRequest } from '../../lib/conglomerado/client'
 import {
   listDropshipOrders as apiListDropshipOrders,
+  listOffers as apiListOffers,
   paySupplier as apiPaySupplier,
   searchOffers as apiSearchOffers,
   setDropshipTracking as apiSetDropshipTracking,
@@ -106,6 +108,171 @@ export async function searchOffers(input: SearchOffersInput): Promise<SourcingSe
     filters: input.filters ?? {},
     sort: input.sort ?? 'margin',
   })
+}
+
+function normalizeTokens(text: string): string[] {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token.length > 1)
+}
+
+/**
+ * Busca primeiro no catálogo local de ofertas do tenant (já capturadas), sem
+ * depender de APIs externas nem de cold start de adapters.
+ */
+export async function searchLocalOffers(
+  companyId: string,
+  query: string,
+  marginPercent: number,
+  feePercent = 4.99,
+  limit = 24,
+): Promise<SourcingSearchResult> {
+  const stored = await apiListOffers(companyId, 300)
+  const tokens = normalizeTokens(query)
+  const matched = stored
+    .filter((row) => {
+      if (!row.active) return false
+      if (tokens.length === 0) return true
+      const haystack = normalizeTokens([row.title, row.category ?? '', row.seller_nickname ?? '', row.origin].join(' '))
+      return tokens.every((token) => haystack.some((word) => word.includes(token)))
+    })
+    .slice(0, limit)
+    .map((row) =>
+      priceOffer(
+        {
+          external_id: row.external_id,
+          origin: (row.origin || 'sandbox') as SourcingOffer['origin'],
+          title: row.title,
+          category: row.category,
+          image_url: row.image_url,
+          permalink: row.permalink,
+          sku: row.sku,
+          cost_price: Number(row.cost_price),
+          shipping_cost: 0,
+          free_shipping: false,
+          seller_nickname: row.seller_nickname,
+          seller_reputation: row.seller_reputation == null ? undefined : Number(row.seller_reputation),
+          available_quantity: row.available_quantity,
+          currency: row.currency,
+        },
+        feePercent,
+        marginPercent,
+      ),
+    )
+
+  return {
+    query,
+    provider: 'catalogo_local',
+    fallback: false,
+    fee_percent: feePercent,
+    margin_percent: marginPercent,
+    sort: 'margin',
+    count: matched.length,
+    offers: matched,
+    generated_at: new Date().toISOString(),
+  }
+}
+
+export interface DiscoverLiveSummary {
+  run_id: string
+  status: string
+  offers_found: number
+  products_created: number
+  products_updated: number
+  adapters: Array<{ adapter: string; status: string; offers: number; error: string | null }>
+}
+
+interface DiscoveryItem {
+  name: string
+  sector?: string | null
+  category_label?: string | null
+  image_url?: string | null
+  best_offer?: {
+    origin?: string | null
+    external_id?: string | null
+    title?: string | null
+    url?: string | null
+    image_url?: string | null
+    price?: number | null
+    shipping_cost?: number | null
+    seller_name?: string | null
+    reputation?: number | null
+    stock_quantity?: number | null
+    is_sandbox?: boolean | null
+  } | null
+}
+
+/** Dispara captura ao vivo (/v1/sourcing/discover) e devolve ofertas prontas para o radar. */
+export async function discoverLiveOffers(
+  companyId: string,
+  query: string,
+  marginPercent: number,
+  feePercent = 4.99,
+  limit = 24,
+): Promise<{ result: SourcingSearchResult; summary: DiscoverLiveSummary }> {
+  const raw = await conglomeradoRequest<{
+    run_id: string
+    status: string
+    offers_found: number
+    products_created: number
+    products_updated: number
+    adapters: Array<{ adapter: string; status: string; offers: number; error: string | null }>
+    items: DiscoveryItem[]
+  }>(companyId, '/v1/sourcing/discover', {
+    method: 'POST',
+    body: { query, limit: Math.min(Math.max(limit, 2), 40) },
+  })
+
+  const offers = raw.items
+    .filter((item) => Boolean(item.best_offer))
+    .map((item) => {
+      const best = item.best_offer!
+      return priceOffer(
+        {
+          external_id: best.external_id ?? item.name,
+          origin: (best.origin ?? 'sandbox') as SourcingOffer['origin'],
+          title: best.title ?? item.name,
+          category: item.category_label ?? item.sector ?? null,
+          image_url: best.image_url ?? item.image_url ?? null,
+          permalink: best.url ?? null,
+          sku: null,
+          cost_price: Number(best.price ?? 0),
+          shipping_cost: Number(best.shipping_cost ?? 0),
+          free_shipping: Number(best.shipping_cost ?? 0) === 0,
+          seller_nickname: best.seller_name ?? null,
+          seller_reputation: best.reputation == null ? undefined : Number(best.reputation),
+          available_quantity: best.stock_quantity == null ? null : Number(best.stock_quantity),
+          currency: 'BRL',
+        },
+        feePercent,
+        marginPercent,
+      )
+    })
+
+  return {
+    summary: {
+      run_id: raw.run_id,
+      status: raw.status,
+      offers_found: raw.offers_found,
+      products_created: raw.products_created,
+      products_updated: raw.products_updated,
+      adapters: raw.adapters,
+    },
+    result: {
+      query,
+      provider: 'captura_ao_vivo',
+      fallback: false,
+      fee_percent: feePercent,
+      margin_percent: marginPercent,
+      sort: 'margin',
+      count: offers.length,
+      offers,
+      generated_at: new Date().toISOString(),
+    },
+  }
 }
 
 export interface ImportOfferResult {

@@ -34,9 +34,30 @@ export interface CompanyIntegration {
 
 const integrationCache = new Map<string, CompanyIntegration>()
 
+/** Serviços Free do Render dormem após inatividade: a 1ª chamada pode levar até ~50s. */
+const REQUEST_TIMEOUT_MS = 45_000
+const MAX_ATTEMPTS = 3
+const RETRY_BASE_MS = 600
+const PROVISION_TIMEOUT_MS = 20_000
+
 /** Limpa caches em memória do client (troca de empresa / logout). */
 export function resetConglomeradoClientCache(): void {
   integrationCache.clear()
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms))
+}
+
+function isRetryable(status: number, method: string, timedOut: boolean): boolean {
+  const isRead = method.toUpperCase() === 'GET'
+  // 502/503 = proxy do Render ainda aquecendo o container (nenhuma resposta da app).
+  if (status === 502 || status === 503) return true
+  // Erro de rede antes de estabelecer conexão: não houve processamento no servidor.
+  if (status === 0 && !timedOut) return true
+  // Timeout ou 504 pode ter processado a escrita: só é seguro repetir leituras.
+  if ((status === 0 && timedOut) || status === 504) return isRead
+  return false
 }
 
 export class ConglomeradoApiError extends Error {
@@ -74,12 +95,33 @@ export async function getIntegration(companyId: string): Promise<CompanyIntegrat
   if (cached) return cached
   let integration = await readIntegration(companyId)
   if (!integration) {
-    const { error } = await supabase.functions.invoke('conglomerado-provision', {
-      body: { company_id: companyId },
-    })
-    if (error) {
-      const detail = await functionError(error)
-      throw new Error(detail ?? 'Não foi possível provisionar a empresa no conglomerado')
+    let lastError: unknown = null
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        const invoke = supabase.functions.invoke('conglomerado-provision', {
+          body: { company_id: companyId },
+        })
+        const timeout = new Promise<never>((_, reject) =>
+          window.setTimeout(() => reject(new Error('timeout')), PROVISION_TIMEOUT_MS),
+        )
+        const { error } = await Promise.race([invoke, timeout])
+        if (error) {
+          lastError = error
+          throw error
+        }
+        lastError = null
+        break
+      } catch (err) {
+        lastError = err
+        if (attempt < 2) await sleep(RETRY_BASE_MS)
+      }
+    }
+    if (lastError) {
+      const detail = await functionError(lastError)
+      throw new Error(
+        detail ??
+          'Não foi possível provisionar a empresa no conglomerado (o serviço pode estar aquecendo). Tente novamente em instantes.',
+      )
     }
     integration = await readIntegration(companyId)
   }
@@ -165,25 +207,49 @@ async function parseError(res: Response): Promise<ConglomeradoApiError> {
 }
 
 async function fetchConglomerado(path: string, init: RequestInit): Promise<Response> {
-  let res: Response
-  try {
-    res = await fetch(conglomeradoUrl(path), init)
-  } catch {
-    throw new ConglomeradoApiError(
-      'Não foi possível conectar ao Servidor do Conglomerado. Verifique sua conexão e tente novamente.',
-      0,
-      'network_error',
-    )
-  }
-  if (!res.ok) {
-    const error = await parseError(res)
-    if (error.status === 401 && typeof window !== 'undefined') {
-      resetConglomeradoClientCache()
-      window.dispatchEvent(new CustomEvent('saas:session-expired'))
+  const method = init.method ?? 'GET'
+  let lastError: ConglomeradoApiError | null = null
+
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+    let timedOut = false
+    try {
+      const res = await fetch(conglomeradoUrl(path), {
+        ...init,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      })
+      if (!res.ok) {
+        const error = await parseError(res)
+        if (error.status === 401 && typeof window !== 'undefined') {
+          resetConglomeradoClientCache()
+          window.dispatchEvent(new CustomEvent('saas:session-expired'))
+        }
+        if (attempt < MAX_ATTEMPTS && isRetryable(error.status, method, false)) {
+          lastError = error
+          await sleep(RETRY_BASE_MS * attempt)
+          continue
+        }
+        throw error
+      }
+      return res
+    } catch (err) {
+      if (err instanceof ConglomeradoApiError) throw err
+      timedOut = err instanceof DOMException && err.name === 'TimeoutError'
+      const error = new ConglomeradoApiError(
+        timedOut
+          ? 'O Servidor do Conglomerado está demorando a responder (aquecimento do plano Free). Tente novamente em instantes.'
+          : 'Não foi possível conectar ao Servidor do Conglomerado. Verifique sua conexão e tente novamente.',
+        0,
+        timedOut ? 'timeout' : 'network_error',
+      )
+      if (attempt < MAX_ATTEMPTS && isRetryable(0, method, timedOut)) {
+        lastError = error
+        await sleep(RETRY_BASE_MS * attempt)
+        continue
+      }
+      throw error
     }
-    throw error
   }
-  return res
+  throw lastError ?? new ConglomeradoApiError('Falha na comunicação com o Servidor do Conglomerado', 0)
 }
 
 /** Chamada autenticada (pk_ + JWT do usuário) em nome de uma empresa. */

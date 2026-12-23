@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { can } from '../lib/rbac'
 import { errorMessage, formatCurrency, formatDateTime, formatNumber } from '../lib/format'
 import { useRealtimeRefresh } from '../lib/realtime'
 import type { ImportedOffer, SourcingOffer, SourcingSearchResult } from '../lib/types'
 import {
+  discoverLiveOffers,
   importOffer,
   listImportedOffers,
   priceOffer,
   rankOffers,
-  searchOffers,
+  searchLocalOffers,
   syncPrices,
+  type DiscoverLiveSummary,
   type SourcingSort,
 } from '../modules/sourcing/service'
 
@@ -46,6 +48,8 @@ export function SourcingPage() {
 
   const [result, setResult] = useState<SourcingSearchResult | null>(null)
   const [searching, setSearching] = useState(false)
+  const [searchStage, setSearchStage] = useState<string | null>(null)
+  const [liveSummary, setLiveSummary] = useState<DiscoverLiveSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [importing, setImporting] = useState<string | null>(null)
@@ -101,8 +105,7 @@ export function SourcingPage() {
     )
   }, [result, marginNumber, freeShipping, maxPrice, sort])
 
-  async function handleSearch(e: FormEvent) {
-    e.preventDefault()
+  async function runSearch(forceLive = false) {
     if (!company) return
     const q = query.trim()
     if (q.length < 2) {
@@ -111,20 +114,31 @@ export function SourcingPage() {
     }
     setSearching(true)
     setError(null)
+    setNotice(null)
+    setLiveSummary(null)
+    setSearchStage(forceLive ? 'Capturando ao vivo nos fornecedores (pode levar até 30s)…' : 'Consultando o catálogo local…')
     try {
-      const data = await searchOffers({
-        company_id: company.id,
-        query: q,
-        margin_percent: marginNumber,
-        limit: 12,
-        filters: { free_shipping: freeShipping },
-        sort,
-      })
-      setResult(data)
+      if (!forceLive) {
+        const local = await searchLocalOffers(company.id, q, marginNumber)
+        if (local.count > 0) {
+          setResult(local)
+          setNotice(`${local.count} oferta(s) encontrada(s) no catálogo local. Use “Buscar fora” para capturar novos fornecedores.`)
+          return
+        }
+        setSearchStage('Sem resultados locais — capturando ao vivo nos fornecedores…')
+      }
+      const live = await discoverLiveOffers(company.id, q, marginNumber)
+      setResult(live.result)
+      setLiveSummary(live.summary)
+      const okAdapters = live.summary.adapters.filter((a) => a.status === 'ok').map((a) => a.adapter)
+      flash(
+        `Captura ao vivo concluída: ${live.summary.offers_found} oferta(s) · ${live.summary.products_created} produto(s) novo(s)${okAdapters.length ? ` · fontes: ${okAdapters.join(', ')}` : ''}.`,
+      )
     } catch (err) {
       setError(errorMessage(err))
     } finally {
       setSearching(false)
+      setSearchStage(null)
     }
   }
 
@@ -171,9 +185,13 @@ export function SourcingPage() {
   if (!company) return null
 
   const providerLabel = result
-    ? result.provider === 'sandbox' || result.fallback
-      ? 'Sandbox (fallback)'
-      : 'Mercado Livre'
+    ? result.provider === 'catalogo_local'
+      ? 'Catálogo local'
+      : result.provider === 'captura_ao_vivo'
+        ? 'Captura ao vivo'
+        : result.provider === 'sandbox' || result.fallback
+          ? 'Sandbox (fallback)'
+          : 'Mercado Livre'
     : ''
 
   return (
@@ -202,8 +220,26 @@ export function SourcingPage() {
 
       {error && <div className="alert error">{error}</div>}
       {notice && <div className="alert success">{notice}</div>}
+      {searching && searchStage && (
+        <div className="sourcing-live-banner" role="status" aria-live="polite">
+          <span className="spinner" aria-hidden="true" style={{ width: 20, height: 20, margin: 0 }} />
+          <span>{searchStage}</span>
+        </div>
+      )}
+      {liveSummary && !searching && (
+        <div className="muted small" style={{ marginTop: 8 }}>
+          Execução <code>{liveSummary.run_id.slice(0, 8)}</code> ·{' '}
+          {liveSummary.adapters.map((a) => `${a.adapter}: ${a.status}${a.offers ? ` (${a.offers})` : ''}`).join(' · ')}
+        </div>
+      )}
 
-      <form className="card sourcing-search" onSubmit={handleSearch}>
+      <form
+        className="card sourcing-search"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void runSearch()
+        }}
+      >
         <div className="sourcing-search-row">
           <label className="field sourcing-query">
             <span>Produto ou palavra-chave</span>
@@ -228,6 +264,15 @@ export function SourcingPage() {
           </label>
           <button className="btn primary" type="submit" disabled={searching}>
             {searching ? 'Buscando…' : 'Buscar ofertas'}
+          </button>
+          <button
+            className="btn"
+            type="button"
+            disabled={searching || query.trim().length < 2}
+            onClick={() => void runSearch(true)}
+            title="Dispara a captura ao vivo nos adapters do conglomerado"
+          >
+            Buscar fora
           </button>
         </div>
 

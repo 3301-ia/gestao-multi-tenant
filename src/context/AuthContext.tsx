@@ -98,14 +98,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let active = true
 
-    void supabase.auth.getSession().then(async ({ data }) => {
-      if (!active) return
-      setSession(data.session)
-      if (data.session?.user) {
-        await loadUserData(data.session.user.id)
-      }
-      if (active) setLoading(false)
-    })
+    void supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (!active) return
+        setSession(data.session)
+        if (data.session?.user) {
+          await loadUserData(data.session.user.id)
+        }
+        if (active) setLoading(false)
+      })
+      .catch(() => {
+        // Nunca deixa o app preso em "Carregando…" se a rede falhar na inicialização.
+        if (active) setLoading(false)
+      })
 
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession)
