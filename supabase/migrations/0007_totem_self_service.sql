@@ -471,7 +471,12 @@ begin
     now()
   )
   on conflict (transaction_id) do update
-    set status = 'pago', paid_at = coalesce(public.totem_orders.paid_at, now())
+    set status = case
+          when public.totem_orders.status in ('em_preparo', 'pronto', 'entregue', 'cancelado')
+            then public.totem_orders.status
+          else 'pago'
+        end,
+        paid_at = coalesce(public.totem_orders.paid_at, now())
   returning * into v_order;
 
   -- Estoque: baixa de cada item/insumo vinculado no catálogo
