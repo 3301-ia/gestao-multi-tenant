@@ -106,11 +106,15 @@ Deno.serve(async (req) => {
         return json({ error: rotated.error ?? 'Falha ao rotacionar chaves do tenant' }, 502)
       }
       keys = rotated.keys
-      await fetch(`${apiUrl}/v1/tenants/${payload.tenant.id}`, {
+      const patchRes = await fetch(`${apiUrl}/v1/tenants/${payload.tenant.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', 'x-api-key': platformKey },
         body: JSON.stringify({ webhook_url: webhookUrl, webhook_secret: webhookSecret }),
       })
+      if (!patchRes.ok) {
+        const patchErr = (await patchRes.json().catch(() => ({}))) as { error?: string }
+        return json({ error: patchErr.error ?? 'Falha ao atualizar webhook_secret do tenant no conglomerado' }, 502)
+      }
     }
 
     const { error: insertError } = await service.from('company_integrations').insert({
