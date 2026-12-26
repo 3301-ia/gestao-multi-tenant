@@ -197,7 +197,7 @@ Deno.serve(async (req) => {
 
     if (type === 'strype.payment.approved') {
       const metadata = (data.metadata ?? {}) as Record<string, unknown>
-      await service.from('payments').upsert(
+      const { error: paymentApprovedError } = await service.from('payments').upsert(
         {
           company_id: companyId,
           conglomerado_transaction_id: data.transaction_id,
@@ -213,6 +213,7 @@ Deno.serve(async (req) => {
         },
         { onConflict: 'conglomerado_transaction_id' },
       )
+      if (paymentApprovedError) throw new Error(`payments upsert (approved): ${paymentApprovedError.message}`)
 
       if (metadata.source === 'totem') {
         const { error } = await service.rpc('totem_on_payment_approved', {
@@ -228,7 +229,7 @@ Deno.serve(async (req) => {
         if (error) throw new Error(`totem_on_payment_approved: ${error.message}`)
       }
     } else if (type === 'strype.payment.failed') {
-      await service.from('payments').upsert(
+      const { error: paymentFailedError } = await service.from('payments').upsert(
         {
           company_id: companyId,
           conglomerado_transaction_id: data.transaction_id,
@@ -240,12 +241,14 @@ Deno.serve(async (req) => {
         },
         { onConflict: 'conglomerado_transaction_id' },
       )
+      if (paymentFailedError) throw new Error(`payments upsert (failed): ${paymentFailedError.message}`)
     } else if (type === 'strype.payment.refunded') {
-      await service
+      const { error: paymentRefundedError } = await service
         .from('payments')
         .update({ status: 'refunded', refunded_at: new Date().toISOString() })
         .eq('company_id', companyId)
         .eq('conglomerado_transaction_id', data.transaction_id)
+      if (paymentRefundedError) throw new Error(`payments update (refunded): ${paymentRefundedError.message}`)
       const { error } = await service.rpc('totem_on_payment_refunded', {
         p_company_id: companyId,
         p_transaction_id: data.transaction_id,
@@ -266,7 +269,7 @@ Deno.serve(async (req) => {
       await upsertShipment(service, companyId, data)
       if (data.shipment_id) {
         // Mantém o espelho da ordem de dropshipping coerente com a expedição
-        await service
+        const { error: dropshipSyncError } = await service
           .from('dropship_orders')
           .update({
             shipment_status: data.status ?? undefined,
@@ -275,6 +278,7 @@ Deno.serve(async (req) => {
           })
           .eq('company_id', companyId)
           .eq('shipment_id', data.shipment_id)
+        if (dropshipSyncError) throw new Error(`dropship_orders update (shipment): ${dropshipSyncError.message}`)
       }
     }
 
